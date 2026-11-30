@@ -16,12 +16,16 @@ export function flightSecondsFor(cells: number, cfg: Config): number {
   return Math.min(cfg.flight.durationSeconds, cfg.flight.baseSeconds + cfg.flight.secondsPerCell * Math.max(0, cells));
 }
 
-/** A new flight. Without a duration it is the longest flight. A target's defences shape it: point defence, jamming. */
+/**
+ * A new flight. Without a duration it is the longest flight. A target's defences shape it: point
+ * defence, jamming. A mountainous route on the map (0 to 1, #22) makes the terrain denser.
+ */
 export function createInitialState(
   seed: number,
   cfg: Config,
   durationSeconds: number = cfg.flight.durationSeconds,
-  defences: FlightDefences = {}
+  defences: FlightDefences = {},
+  ruggedness: number = 0
 ): FlightState {
   const totalDistance = forwardSpeed(cfg) * Math.min(durationSeconds, cfg.flight.durationSeconds);
   return {
@@ -34,7 +38,7 @@ export function createInitialState(
     phase: "flight",
     elapsed: 0,
     resultElapsed: 0,
-    terrain: generateTerrain(seed, cfg, totalDistance),
+    terrain: generateTerrain(seed, cfg, totalDistance, ruggedness),
     nextBandIndex: 0,
     defended: defences.pointDefence ?? false,
     rounds: [],
