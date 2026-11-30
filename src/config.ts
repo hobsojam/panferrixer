@@ -296,6 +296,9 @@ export const config = {
     highAbove: 0.54,
     domesPerTown: 4, // #62: enough for a full garrison of four
     otherBuildingsPerTown: 1, // a mine or a comms centre
+    // #19: empty cells kept between buildings, so their icons do not merge on the local map
+    // (a 16-pixel icon on a 9-pixel cell). The gap stays walkable.
+    buildingGapCells: 1,
     defendersMax: 4, // design-notes 4.4: each network draws 0 to 4 defenders
     // Supplies (design-notes 4.4): for each kind, up to `max` units of each supply, each unit there
     // with `chance`, rolled independently. A unit is one cell, one plate fully mended (the weakest,

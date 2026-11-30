@@ -22,6 +22,7 @@ export interface LocalMapConfig {
   highAbove: number; // raw height above this is high ground
   domesPerTown: number; // at least as many as the most defenders a network can draw (design-notes 4.4)
   otherBuildingsPerTown: number; // mines and comms centres, drawn at random
+  buildingGapCells: number; // empty cells kept between buildings, in every direction (#19)
   defendersMax: number; // each network draws 0 to this many defenders, one per dome at most
   // Supplies (design-notes 4.4): for each kind, building or enemy, how many units of each supply
   // it can hold at most, and the chance of each unit, rolled independently. A ruin or wreck may
@@ -424,6 +425,9 @@ function placeTargets(map: LocalMap, towns: Town[], bands: readonly Band[], cfg:
       // but never on high ground, which blocks enemies too.
       const isHunter = plan[placed] === "hunter";
       if (isHunter && walkable[cellKey(map, col, row)] !== 1) continue;
+      // Buildings keep a gap between them, diagonals included, so their icons stay apart on the
+      // local map (#19). The gap is open ground: the robot and the machines can walk through it.
+      if (!isHunter && tooClose(targets, col, row, cfg.buildingGapCells)) continue;
       if (!isHunter && !keepsRoutesOpen(map, towns, [...targets.filter((t) => !isEnemyKind(t.kind)), { col, row }])) continue;
       // Each network has one power station, placed first, then its hunter, the guard on duty.
       const step = plan[placed];
@@ -442,6 +446,11 @@ function placeTargets(map: LocalMap, towns: Town[], bands: readonly Band[], cfg:
   const docked = placeDocks(map, towns, withPatrollers);
   const hauled = harden([...docked, ...placeHaulers(docked, cfg)], bands, cfg);
   return numberEnemies(rollSupplies([...hauled, ...placeBosses(map, towns, hauled, cfg)], cfg));
+}
+
+/** Whether a building at this cell would sit within `gap` cells of another building, diagonals included. */
+function tooClose(targets: readonly Target[], col: number, row: number, gap: number): boolean {
+  return targets.some((t) => !isEnemyKind(t.kind) && Math.max(Math.abs(t.col - col), Math.abs(t.row - row)) <= gap);
 }
 
 /** Numbers the enemies within each role, from 1, in the order they were placed (#127): "patrol 3". */
@@ -778,6 +787,8 @@ function placeDefenders(map: LocalMap, towns: Town[], buildings: readonly Target
   const rng = createRng(cfg.worldSeed * 4241 + 3);
   const blocked = new Set(buildings.filter((t) => !isEnemyKind(t.kind)).map((t) => cellKey(map, t.col, t.row)));
   const reached = reachableFrom(towns[0], map, blocked);
+  // A post is never on a cell another target holds: the hunter's, or a defender's from a neighbouring dome.
+  const taken = new Set(buildings.map((t) => cellKey(map, t.col, t.row)));
   const defenders: Target[] = [];
   for (let network = 0; network < towns.length; network++) {
     const count = Math.floor(rng() * (cfg.defendersMax + 1));
@@ -791,9 +802,10 @@ function placeDefenders(map: LocalMap, towns: Town[], buildings: readonly Target
     for (const { t, i } of domes) {
       if (placed >= count) break;
       const post = OFFSETS.map(([dx, dy]) => ({ col: t.col + dx, row: t.row + dy })).find(
-        (c) => reached.has(cellKey(map, c.col, c.row)) && isPassable(map, c.col, c.row, blocked)
+        (c) => reached.has(cellKey(map, c.col, c.row)) && isPassable(map, c.col, c.row, blocked) && !taken.has(cellKey(map, c.col, c.row))
       );
       if (!post) continue;
+      taken.add(cellKey(map, post.col, post.row));
       defenders.push({ ...post, kind: "defender", supplies: [], network, home: i });
       placed += 1;
     }
