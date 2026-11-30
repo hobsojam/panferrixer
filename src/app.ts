@@ -27,7 +27,7 @@ import {
 import { hitPlate, plateFacing, standing } from "./armour";
 import { createDefence, fanHalfArc, hitBearings, stepDefence, summaryOver, type Aim, type DefenceState } from "./defence";
 import { createInitialState, flightSecondsFor, updateFlight } from "./flight";
-import { isEnemyKind, type Target } from "./local-map";
+import { isEnemyKind, routeRuggedness, type Target } from "./local-map";
 import type { FlightState } from "./types";
 
 /**
@@ -153,7 +153,9 @@ function updateLive(state: LiveState, input: AppInput, dt: number, cfg: Config, 
           {
             pointDefence: cfg.feelTestToggles.pointDefenceEverywhere || (step.fire.defences?.pointDefence ?? false),
             jammer: cfg.feelTestToggles.jammingEverywhere || (step.fire.defences?.jammer ?? false),
-          }
+          },
+          // High ground between the robot and the target makes the flight denser (#22).
+          routeRuggedness(world.map, dashboard.pos, positionOf(dashboard, world.targets.indexOf(step.fire), world))
         ),
         target: step.fire,
         targetIndex: world.targets.indexOf(step.fire),

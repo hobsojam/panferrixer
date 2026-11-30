@@ -176,6 +176,7 @@ Very high scores (for example 96% in one Spectrum review). Praise: depth, the wi
 - Readability: avoid the tangle of overlapping lines seen in dense clusters in the original; use depth fading or line-weight variation.
 - Region themes (ice, desert, canyon) cosmetic first, mechanical later.
 - Let the terrain between launcher and target shape the flight (hills in the way give denser mountains), which makes terrain matter and links the map to the mini-game. Terrain difficulty could also scale with stronghold depth.
+  - **As built (#22).** High ground never blocks a missile (decided, author): the original's tiers did not either. Instead the route's share of high ground, counted along the straight line from the robot's cell to the target's (both left out), makes the flight denser: at a fully mountainous route every band gets up to 2 more peaks (`terrain.routeExtraPeaksMax`, placeholder), about twice the hazards of open ground; part of the way gets a share. The same mini-game, no separate mode. No readout before launch: the player can see the mountains on the map (author). A dense course that will not come out passable is retried less dense, so it never falls back to the empty course. Enemy missiles are not affected, at least for now: the defence view has no terrain.
 
 **Radar and countermeasures (later):**
 - Evolve the direction marker into a single radar-style element on the top edge: position shows bearing, size or pulse shows range; interference effects sit on the same element. Do not add a second display.

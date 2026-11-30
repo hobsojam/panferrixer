@@ -94,10 +94,24 @@ function generateProfile(rng: Rng, tc: Config["terrain"]): PeakPoint[] {
   return points.sort((a, b) => a.nx - b.nx);
 }
 
-function generateBandPeaks(rng: Rng, tc: Config["terrain"], busy: boolean, corridorHalfWidth: number): Peak[] {
+/**
+ * Extra peaks in a band for a route this mountainous (0 to 1): the whole part of the share, plus
+ * one more with the leftover as its chance, so the density rises smoothly with the route.
+ * A route with no high ground draws nothing, so its terrain is the same as before.
+ */
+function routeExtraPeaks(rng: Rng, tc: Config["terrain"], ruggedness: number): number {
+  if (ruggedness <= 0) return 0;
+  const share = tc.routeExtraPeaksMax * Math.min(1, ruggedness);
+  const whole = Math.floor(share);
+  return whole + (rng() < share - whole ? 1 : 0);
+}
+
+function generateBandPeaks(rng: Rng, tc: Config["terrain"], busy: boolean, corridorHalfWidth: number, ruggedness: number): Peak[] {
   const peaks: Peak[] = [];
   const limit = 1 + tc.placementOverhang;
-  const count = busy ? rangeInt(rng, tc.busyPeaksMin, tc.busyPeaksMax) : rangeInt(rng, tc.calmPeaksMin, tc.calmPeaksMax);
+  const count =
+    (busy ? rangeInt(rng, tc.busyPeaksMin, tc.busyPeaksMax) : rangeInt(rng, tc.calmPeaksMin, tc.calmPeaksMax)) +
+    routeExtraPeaks(rng, tc, ruggedness);
 
   for (let i = 0; i < count; i++) {
     const halfWidth = rangeFloat(rng, tc.peakHalfWidthMin, tc.peakHalfWidthMax);
@@ -158,8 +172,17 @@ export function terminalStart(totalDistance: number, cfg: Config): number {
  * range, so the result is validated with `findPassablePath` and regenerated
  * (from a derived sub-seed, still deterministic) until a passable path is
  * found or the attempt budget runs out.
+ *
+ * `ruggedness` (0 to 1) is how mountainous the route is on the map (#22): more of it, more peaks.
+ * If a dense course will not come out passable, it is retried a little less dense, so a
+ * mountainous route never falls back to the empty course.
  */
-export function generateTerrain(seed: number, cfg: Config, totalDistance: number = cfg.flight.totalDistance): Terrain {
+export function generateTerrain(
+  seed: number,
+  cfg: Config,
+  totalDistance: number = cfg.flight.totalDistance,
+  ruggedness: number = 0
+): Terrain {
   const tc = cfg.terrain;
   const flightHeight = cfg.camera.height;
   const terminalStartDepth = terminalStart(totalDistance, cfg);
@@ -171,6 +194,8 @@ export function generateTerrain(seed: number, cfg: Config, totalDistance: number
 
   for (let attempt = 0; attempt < tc.maxGenerationAttempts; attempt++) {
     const rng = createRng(seed + attempt * 7919);
+    // Ease off over the attempts: the last tries are at the ordinary density.
+    const rugged = ruggedness * Math.max(0, 1 - attempt / (tc.maxGenerationAttempts / 2));
     const busyByBand = generateStretches(rng, tc, bandDepths.length);
     const candidate: Terrain = {
       bands: bandDepths.map((depth, index) => {
@@ -181,7 +206,7 @@ export function generateTerrain(seed: number, cfg: Config, totalDistance: number
           : index < tc.launchClearBands
             ? tc.launchCorridorHalfWidth
             : 0;
-        return { depth, peaks: generateBandPeaks(rng, tc, approach || busyByBand[index], corridor) };
+        return { depth, peaks: generateBandPeaks(rng, tc, approach || busyByBand[index], corridor, rugged) };
       }),
     };
     if (findPassablePath(candidate, tc.pathCellCount, tc.maxLateralStepPerBand, flightHeight) !== null) {

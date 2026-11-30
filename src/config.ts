@@ -98,6 +98,10 @@ export const config = {
     pathCellCount: 41, // lateral resolution used by the passable-path check
     maxLateralStepPerBand: 0.5, // how far x may move between adjacent bands and still be flyable
     maxGenerationAttempts: 50,
+    // A mountainous route (#22): high ground on the map between the robot and its target does not
+    // block the missile, it makes the flight denser. At a fully mountainous route every band gets
+    // this many more peaks; part-mountainous routes get a share. Placeholder.
+    routeExtraPeaksMax: 2,
   },
 
   // Death (design-notes 3, items 17 and 18): zero shields or zero energy ends the robot, and the

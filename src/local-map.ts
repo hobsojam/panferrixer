@@ -715,6 +715,31 @@ export function townNeighbours(map: LocalMap, towns: readonly Town[], cfg: Local
   return neighbours.map((n) => [...n].sort((x, y) => x - y));
 }
 
+/**
+ * How mountainous the straight line from the robot to a target is (#22), from 0 to 1: the share
+ * of the cells it crosses that are high ground. The robot's own cell and the target's are left
+ * out, so only what lies between counts. High ground never blocks a missile; it makes the flight
+ * denser. Positions may be fractional (a moving enemy); the line is sampled finely enough to
+ * visit every cell it crosses.
+ */
+export function routeRuggedness(map: LocalMap, from: { x: number; y: number }, to: { x: number; y: number }): number {
+  const fromKey = `${Math.round(from.x)},${Math.round(from.y)}`;
+  const toKey = `${Math.round(to.x)},${Math.round(to.y)}`;
+  const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) * 4);
+  const seen = new Set<string>();
+  let high = 0;
+  for (let i = 0; i <= steps; i++) {
+    const t = steps === 0 ? 0 : i / steps;
+    const x = Math.round(from.x + (to.x - from.x) * t);
+    const y = Math.round(from.y + (to.y - from.y) * t);
+    const k = `${x},${y}`;
+    if (k === fromKey || k === toKey || seen.has(k)) continue;
+    seen.add(k);
+    if (map.tiers[y]?.[x] === 2) high++;
+  }
+  return seen.size === 0 ? 0 : high / seen.size;
+}
+
 /** Straight-line distance from a point to the segment between two cells. */
 function distanceToSegment(p: Cell, a: Cell, b: Cell): number {
   const dx = b.x - a.x;
