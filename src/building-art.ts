@@ -1,4 +1,4 @@
-import type { TargetKind } from "./local-map";
+import type { Look } from "./hardened";
 
 /**
  * Line art for buildings and enemies, as data. Everything is drawn in a box x -1..1 and
@@ -13,6 +13,7 @@ export type Stroke = readonly Point[];
 export interface LineArt {
   full: Record<string, Stroke>;
   simple: Record<string, Stroke>;
+  accent?: readonly string[]; // strokes of `full` drawn in the warning colour in the flight: a hardened machine's weapons (#115)
 }
 
 function arc(cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, steps: number): Stroke {
@@ -359,6 +360,198 @@ const DEFENDER: LineArt = {
   },
 };
 
+// Blinder (#115): a hunter that jams. The hunter's walker and arrowhead hull, but where the hunter
+// carries its rack, a dish on a stalk rises above it, the shape that blinds the missile.
+const BLINDER_DISH: Stroke = (() => {
+  const bowl = arc(-0.2, -1, 0.5, 0.26, 0, Math.PI, 8);
+  return [...bowl, bowl[0]];
+})();
+const BLINDER_STALK: Stroke = [
+  [-0.2, -0.72],
+  [-0.2, -0.74],
+];
+
+const BLINDER: LineArt = {
+  full: {
+    hull: HUNTER_HULL,
+    legBack: HUNTER_LEGS,
+    legFront: HUNTER_LEG_FRONT,
+    dish: BLINDER_DISH,
+    stalk: BLINDER_STALK,
+    feed: [
+      [-0.2, -0.74],
+      [-0.2, -1.04],
+    ],
+    ribL: [
+      [-0.45, -0.78],
+      [-0.45, -1],
+    ],
+    ribR: [
+      [0.05, -0.78],
+      [0.05, -1],
+    ],
+    sensor: [
+      [0.4, -0.55],
+      [0.6, -0.52],
+    ],
+  },
+  simple: {
+    hull: HUNTER_HULL,
+    legBack: HUNTER_LEGS,
+    legFront: HUNTER_LEG_FRONT,
+    dish: BLINDER_DISH,
+    stalk: BLINDER_STALK,
+  },
+  accent: ["dish", "stalk", "feed", "ribL", "ribR"],
+};
+
+// Warden (#115): a defender with point defence. Lower and wider than the defender, with no heavy
+// cannon: a domed turret on its back with twin barrels raised steeply, to shoot missiles down.
+const WARDEN_SHELL = closed([
+  [-0.85, -0.2],
+  [-0.95, -0.42],
+  [-0.6, -0.55],
+  [0.6, -0.55],
+  [0.95, -0.42],
+  [0.85, -0.2],
+]);
+const WARDEN_TURRET = closed([...arc(0, -0.55, 0.36, 0.26, Math.PI, Math.PI * 2, 8)]);
+const WARDEN_BARREL_1: Stroke = [
+  [0.04, -0.8],
+  [0.24, -1.04],
+];
+const WARDEN_BARREL_2: Stroke = [
+  [0.18, -0.76],
+  [0.4, -1.02],
+];
+const WARDEN_LEG_L: Stroke = [
+  [-0.7, -0.2],
+  [-0.9, 0],
+];
+const WARDEN_LEG_R: Stroke = [
+  [0.7, -0.2],
+  [0.9, 0],
+];
+
+const WARDEN: LineArt = {
+  full: {
+    shell: WARDEN_SHELL,
+    turret: WARDEN_TURRET,
+    barrel1: WARDEN_BARREL_1,
+    barrel2: WARDEN_BARREL_2,
+    legL: WARDEN_LEG_L,
+    legInL: [
+      [-0.3, -0.2],
+      [-0.35, 0],
+    ],
+    legInR: [
+      [0.3, -0.2],
+      [0.35, 0],
+    ],
+    legR: WARDEN_LEG_R,
+    slit: [
+      [-0.6, -0.38],
+      [0.6, -0.38],
+    ],
+    sight: closed([
+      [-0.22, -0.66],
+      [-0.22, -0.74],
+      [-0.08, -0.74],
+      [-0.08, -0.66],
+    ]),
+  },
+  simple: {
+    shell: WARDEN_SHELL,
+    turret: WARDEN_TURRET,
+    barrel1: WARDEN_BARREL_1,
+    barrel2: WARDEN_BARREL_2,
+    legL: WARDEN_LEG_L,
+    legR: WARDEN_LEG_R,
+  },
+  accent: ["turret", "barrel1", "barrel2", "sight"],
+};
+
+// Bastion (#115): a far defender with point defence and jamming both. The bulkiest machine: a
+// two-storey fortress on three pairs of legs, a turret at one end and a signal mast at the other.
+const BASTION_HULL = closed([
+  [-0.95, -0.2],
+  [-1.05, -0.48],
+  [1.05, -0.48],
+  [0.95, -0.2],
+]);
+const BASTION_KEEP: Stroke = [
+  [-0.55, -0.48],
+  [-0.45, -0.72],
+  [0.45, -0.72],
+  [0.55, -0.48],
+];
+const BASTION_TURRET = closed([...arc(-0.2, -0.72, 0.2, 0.14, Math.PI, Math.PI * 2, 6)]);
+const BASTION_BARREL_1: Stroke = [
+  [-0.26, -0.85],
+  [-0.5, -1.04],
+];
+const BASTION_BARREL_2: Stroke = [
+  [-0.14, -0.86],
+  [-0.36, -1.04],
+];
+const BASTION_MAST: Stroke = [
+  [0.3, -0.72],
+  [0.3, -1.02],
+];
+const BASTION_BAR: Stroke = [
+  [0.12, -0.94],
+  [0.48, -0.94],
+];
+const BASTION_LEG_L: Stroke = [
+  [-0.75, -0.2],
+  [-0.95, 0],
+];
+const BASTION_LEG_M: Stroke = [
+  [0, -0.2],
+  [0, 0],
+];
+const BASTION_LEG_R: Stroke = [
+  [0.75, -0.2],
+  [0.95, 0],
+];
+
+const BASTION: LineArt = {
+  full: {
+    hull: BASTION_HULL,
+    keep: BASTION_KEEP,
+    turret: BASTION_TURRET,
+    barrel1: BASTION_BARREL_1,
+    barrel2: BASTION_BARREL_2,
+    mast: BASTION_MAST,
+    bar: BASTION_BAR,
+    waveL: arc(0.3, -1.0, 0.12, 0.12, Math.PI * 0.75, Math.PI * 1.1, 4),
+    waveR: arc(0.3, -1.0, 0.12, 0.12, -Math.PI * 0.1, Math.PI * 0.25, 4),
+    legL: BASTION_LEG_L,
+    legM: BASTION_LEG_M,
+    legR: BASTION_LEG_R,
+    band: [
+      [-0.95, -0.34],
+      [0.95, -0.34],
+    ],
+    slit: [
+      [-0.3, -0.6],
+      [0.15, -0.6],
+    ],
+  },
+  simple: {
+    hull: BASTION_HULL,
+    keep: BASTION_KEEP,
+    turret: BASTION_TURRET,
+    barrel1: BASTION_BARREL_1,
+    mast: BASTION_MAST,
+    bar: BASTION_BAR,
+    legL: BASTION_LEG_L,
+    legM: BASTION_LEG_M,
+    legR: BASTION_LEG_R,
+  },
+  accent: ["turret", "barrel1", "barrel2", "mast", "bar", "waveL", "waveR"],
+};
+
 // Listener: a wide horn and a ring of wire on a tall tripod, with a small drum at the middle.
 const LISTENER_HORN = closed([
   [-0.1, -0.62],
@@ -461,8 +654,8 @@ export type EnemyRole = "hunter" | "patroller" | "hauler" | "defender" | "listen
 
 export const ENEMY_ROLES: readonly EnemyRole[] = ["hunter", "patroller", "hauler", "defender", "listener", "assessor"];
 
-/** Art for everything that can be drawn as a target: each building kind and each enemy role. */
-export const ART: Record<TargetKind | EnemyRole, LineArt> = {
+/** Art for everything that can be drawn as a target: each building kind, each enemy role, each hardened variant. */
+export const ART: Record<Look, LineArt> = {
   dome: DOME,
   power: POWER,
   mine: MINE,
@@ -473,9 +666,12 @@ export const ART: Record<TargetKind | EnemyRole, LineArt> = {
   defender: DEFENDER,
   listener: LISTENER,
   assessor: ASSESSOR,
+  blinder: BLINDER,
+  warden: WARDEN,
+  bastion: BASTION,
 };
 
-export function hasArt(kind: string): kind is TargetKind | EnemyRole {
+export function hasArt(kind: string): kind is Look {
   return Object.prototype.hasOwnProperty.call(ART, kind);
 }
 
@@ -512,62 +708,10 @@ export function strokeArt(
   ctx.restore();
 }
 
-/** What a hardened enemy carries (design-notes 4.5): either or both. */
-export interface Fittings {
-  pointDefence?: boolean;
-  jammer?: boolean;
-}
-
-/** The highest point of the art near `x`, where a fitting is mounted. */
-function topNear(strokes: Record<string, Stroke>, x: number): number {
-  let top = 0;
-  for (const stroke of Object.values(strokes)) for (const [px, py] of stroke) if (Math.abs(px - x) <= 0.25) top = Math.min(top, py);
-  return top < 0 ? top : -1;
-}
-
-/**
- * The fittings that mark a hardened enemy (#112), added on top of its art so a defended machine
- * reads as one on the map and in the flight. Point defence is a turret with twin barrels, on the
- * left and pointing outward; a jammer is a mast with signal arcs, in the middle. In the same box as the art, rising
- * above it.
- */
-export function fittingStrokes(strokes: Record<string, Stroke>, fittings: Fittings): Record<string, Stroke> {
-  const out: Record<string, Stroke> = {};
-  if (fittings.pointDefence) {
-    const x = -0.45;
-    const y = topNear(strokes, x);
-    out.turret = closed([
-      [x - 0.2, y],
-      [x - 0.16, y - 0.18],
-      [x + 0.16, y - 0.18],
-      [x + 0.2, y],
-    ]);
-    out.barrel1 = [
-      [x + 0.02, y - 0.16],
-      [x - 0.32, y - 0.48],
-    ];
-    out.barrel2 = [
-      [x - 0.1, y - 0.14],
-      [x - 0.44, y - 0.46],
-    ];
-  }
-  if (fittings.jammer) {
-    const x = 0.1;
-    const y = topNear(strokes, x);
-    const tip = y - 0.55;
-    out.mast = [
-      [x, y],
-      [x, tip],
-    ];
-    out.mastFoot = [
-      [x - 0.12, y],
-      [x, y - 0.2],
-      [x + 0.12, y],
-    ];
-    for (const [i, r] of [0.14, 0.26].entries()) {
-      out[`waveL${i}`] = arc(x, tip, r, r, Math.PI * 0.75, Math.PI * 1.25, 4);
-      out[`waveR${i}`] = arc(x, tip, r, r, -Math.PI * 0.25, Math.PI * 0.25, 4);
-    }
-  }
-  return out;
+/** A piece of art's full strokes, split into its body and its warning-coloured weapons (#115). */
+export function accentSplit(art: LineArt): { body: Record<string, Stroke>; accent: Record<string, Stroke> } {
+  const body: Record<string, Stroke> = {};
+  const accent: Record<string, Stroke> = {};
+  for (const [key, stroke] of Object.entries(art.full)) (art.accent?.includes(key) ? accent : body)[key] = stroke;
+  return { body, accent };
 }
