@@ -4,6 +4,7 @@ import { createRng } from "./rng";
 import { EMPTY_LOG, record, type EventLog, type GameEventBody } from "./events";
 import { allWhole, fullPlates, mendWeakest, plateToMend } from "./armour";
 import { canWalk, reachableGoal, stepToward } from "./enemy-move";
+import { holds, upgradeOf } from "./upgrades";
 import { cellKey, findRoute, findRouteToAny, isPassable, OFFSETS, walkPoint, type Blocked } from "./route";
 
 /** The four verbs from design-notes 4.6. All four work. */
@@ -112,6 +113,7 @@ export interface World {
   rechargeSecondsPerCrack: number; // resting time to mend one crack
   rechargeCellsPerCrack: number; // energy one mended crack costs, drawn as it mends
   rechargeFloorCells: number; // recharge stops at this much energy: the low-power line
+  upgrades: Config["upgrades"]; // what each part adds (#135, upgrades.ts)
 }
 
 export interface DashboardState {
@@ -134,6 +136,7 @@ export interface DashboardState {
   ruins: number[]; // indices of targets destroyed by a missile
   found: Salvage[]; // supplies the robot has collected, each from its ruin
   parts: number[]; // the parts the robot has collected, in the order found
+  lastPart: { part: number; at: number } | null; // the part most recently collected, and when: shown for a moment
   missiles: number; // in the rack; one is used by every launch
   scan: ScanResult | null; // the last scan, shown until the next one
   // Network power: for each network (town index), the dashboard time at which its shields come back.
@@ -339,6 +342,7 @@ export function worldFor(cfg: Config): World {
       rechargeSecondsPerCrack: cfg.energy.rechargeSecondsPerCrack,
       rechargeCellsPerCrack: cfg.energy.rechargeCellsPerCrack,
       rechargeFloorCells: cfg.dashboard.lowThreshold,
+      upgrades: cfg.upgrades,
     };
   }
   return cachedWorld;
@@ -365,6 +369,7 @@ export function createDashboardState(cfg: Config): DashboardState {
     ruins: [],
     found: [],
     parts: [],
+    lastPart: null,
     scan: null,
     suppressedUntil: {},
     gridReadyAt: 0,
@@ -489,7 +494,7 @@ export function isShielded(state: DashboardState, target: Target): boolean {
 
 /** Takes a network's shields down for the window, starting now. The window is never shortened. */
 export function openWindow(state: DashboardState, network: number, world: World): DashboardState {
-  const until = state.time + world.suppressionSeconds;
+  const until = state.time + suppressionSeconds(state, world);
   return { ...state, suppressedUntil: { ...state.suppressedUntil, [network]: Math.max(until, state.suppressedUntil[network] ?? 0) } };
 }
 
@@ -1689,7 +1694,7 @@ export function stepDashboard(state: DashboardState, actions: readonly Action[],
           world.patrollerHearingCells,
           world
         );
-        s = { ...opened, mode: "browse", target: null, gridReadyAt: s.time + world.gridDisableCooldownSeconds };
+        s = { ...opened, mode: "browse", target: null, gridReadyAt: s.time + gridDisableCooldownSeconds(s, world) };
       } else if (s.target !== null && s.missiles > 0) {
         // Every launch uses a missile from the rack, whatever the flight's outcome.
         fire = world.targets[s.target];
@@ -1866,16 +1871,62 @@ function holdsSalvage(s: DashboardState, index: number, world: World): boolean {
 
 /** Whether a supply would be wasted: energy at a full bank, armour with every plate whole. */
 function wouldWaste(s: DashboardState, supply: Supply, world: World): boolean {
-  if (supply === "energy") return s.energyCells >= world.energyMax;
-  if (supply === "missiles") return s.missiles >= world.missileRack;
+  if (supply === "energy") return s.energyCells >= energyMax(s, world);
+  if (supply === "missiles") return s.missiles >= missileRack(s, world);
   return allWhole(s.plates, world.hitsPerPlate);
 }
 
 /** One unit: energy adds a cell; a missile goes in the rack; armour fully mends the weakest plate, a broken one first. */
 function applySupply(s: DashboardState, supply: Supply, world: World): DashboardState {
-  if (supply === "energy") return { ...s, energyCells: Math.min(world.energyMax, s.energyCells + 1) };
-  if (supply === "missiles") return { ...s, missiles: Math.min(world.missileRack, s.missiles + 1) };
+  if (supply === "energy") return { ...s, energyCells: Math.min(energyMax(s, world), s.energyCells + 1) };
+  if (supply === "missiles") return { ...s, missiles: Math.min(missileRack(s, world), s.missiles + 1) };
   return { ...s, plates: mendWeakest(s.plates, 1, world.hitsPerPlate) };
+}
+
+/** Battery cells when full: more with the energy upgrade (#135). */
+export function energyMax(s: DashboardState, world: World): number {
+  return world.energyMax + (holds(s.parts, "energy") ? world.upgrades.energyCells : 0);
+}
+
+/** Missiles the rack holds when full: more with the rack upgrade (#135). */
+export function missileRack(s: DashboardState, world: World): number {
+  return world.missileRack + (holds(s.parts, "rack") ? world.upgrades.rackSlots : 0);
+}
+
+/** How long a network's shields stay down once opened: longer with the grid upgrade (#135). */
+function suppressionSeconds(s: DashboardState, world: World): number {
+  return holds(s.parts, "grid") ? world.upgrades.suppressionSeconds : world.suppressionSeconds;
+}
+
+/** How long before grid disable can be used again: sooner with the grid upgrade (#135). */
+function gridDisableCooldownSeconds(s: DashboardState, world: World): number {
+  return holds(s.parts, "grid") ? world.upgrades.gridDisableCooldownSeconds : world.gridDisableCooldownSeconds;
+}
+
+/**
+ * Takes a part and gives its upgrade (#135). Added capacity arrives full: new plates go on at
+ * the ends of the arc, alternately left and right, so the plates already there keep their
+ * order; new cells and rack slots come charged and loaded. Nothing else is restored.
+ */
+function collectPart(s: DashboardState, part: number, world: World): DashboardState {
+  const next: DashboardState = { ...s, parts: [...s.parts, part], lastPart: { part, at: s.time } };
+  const u = world.upgrades;
+  switch (upgradeOf(part)) {
+    case "armour": {
+      const plates = [...next.plates];
+      for (let i = 0; i < u.armourPlates; i++) {
+        if (i % 2 === 0) plates.unshift(world.hitsPerPlate);
+        else plates.push(world.hitsPerPlate);
+      }
+      return { ...next, plates };
+    }
+    case "energy":
+      return { ...next, energyCells: next.energyCells + u.energyCells };
+    case "rack":
+      return { ...next, missiles: next.missiles + u.rackSlots };
+    default:
+      return next;
+  }
 }
 
 /**
@@ -1890,7 +1941,7 @@ function collectDrops(s: DashboardState, world: World): DashboardState {
     const t = world.targets[i];
     const at = positionOf(next, i, world);
     if (distanceTo(next.pos, at.x, at.y) > world.pickupRadius) continue;
-    if (t.part !== undefined && holdsPart(next, i, world)) next = { ...next, parts: [...next.parts, t.part] };
+    if (t.part !== undefined && holdsPart(next, i, world)) next = collectPart(next, t.part, world);
     for (const supply of uncollected(next, i, world)) {
       if (wouldWaste(next, supply, world)) continue;
       next = { ...applySupply(next, supply, world), found: [...next.found, { target: i, supply }] };

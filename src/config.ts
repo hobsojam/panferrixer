@@ -150,6 +150,7 @@ export const config = {
     turnRateDegreesPerSecond: 80, // the difficulty dial: caps keys and mouse alike
     shotSpeed: 1.6, // distance per second, in the same units as gunRange and launchDistance
     fireIntervalSeconds: 0.12, // rate of fire while fire is held
+    guns: 2, // drawn either side of the view; the turret upgrade adds a second pair
     summarySeconds: 2, // how long "ATTACK OVER" shows before the dashboard returns by itself
     hitToleranceDegrees: 3.5, // how close to a missile's bearing a round must pass to destroy it
     mouseDegreesPerPixel: 0.12, // mouse sensitivity while the pointer is captured; still capped by the turn rate
@@ -186,6 +187,7 @@ export const config = {
     gapSecondsMax: 4.5,
     flickerSeconds: 0.3, // at each end of a spell the marker flickers rather than vanishing outright
     clearBeforeTerminalSeconds: 1, // the last spell ends this long before the target comes into view
+    maxLevel: 1, // how deep a spell goes: at 1 the marker is gone; countermeasures keep it below that
   },
 
   feelTestToggles: {
@@ -193,6 +195,21 @@ export const config = {
     altitudeBandsEnabled: false,
     pointDefenceEverywhere: false, // every target is defended, to tune the feel before escalation decides who is
     jammingEverywhere: false, // every target jams, likewise
+  },
+
+  // The robot's upgrades (#135, design-notes 4.4): one per part, each fixed to its part. Added
+  // capacity arrives full; nothing else is restored. Placeholders.
+  upgrades: {
+    armourPlates: 2, // armour: extra plates, one at each end of the arc
+    energyCells: 2, // energy: extra battery cells
+    rackSlots: 4, // missile rack: extra slots
+    turnRateDegreesPerSecond: 120, // turret: turns faster than the standard 80
+    guns: 4, // turret: a second pair of guns
+    fireIntervalSeconds: 0.06, // turret: four guns fire twice as often as two
+    jamSpellScale: 0.5, // countermeasures: jamming spells last half as long
+    jamMaxLevel: 0.6, // countermeasures: the marker flickers through a spell but is never lost
+    suppressionSeconds: 60, // grid disable: a power cut keeps the shields down longer than 45
+    gridDisableCooldownSeconds: 40, // grid disable: ready again sooner than 60
   },
 
   // The dashboard between missiles (design-notes 4.6). Counts are starting and full values;
@@ -324,7 +341,7 @@ export const config = {
       assessor: { energy: { min: 2, max: 4, chance: 0.5 }, armour: { min: 1, max: 3, chance: 0.5 }, missiles: { min: 2, max: 4, chance: 0.5 } },
     },
     // Parts (design-notes 4.4): a fixed set placed over the world, not rolled. Placeholders.
-    partCount: 6, // placeholder: one per upgrade, to be decided
+    partCount: 6, // one per upgrade (upgrades.ts): part n always gives upgrade n
     partWeights: { dome: 3, commsCentre: 1 }, // domes are the haystack; electronics may hold a part too
     partsPerNetworkMax: 2, // some networks hold none and a few hold two
     // Difficulty by distance (design-notes 4.5). Placeholders.

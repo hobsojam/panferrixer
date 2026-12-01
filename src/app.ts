@@ -25,6 +25,7 @@ import {
   type World,
 } from "./dashboard";
 import { hitPlate, plateFacing, standing } from "./armour";
+import { withUpgrades } from "./upgrades";
 import { createDefence, fanHalfArc, hitBearings, stepDefence, summaryOver, type Aim, type DefenceState } from "./defence";
 import { createInitialState, flightSecondsFor, updateFlight } from "./flight";
 import { isEnemyKind, routeRuggedness, type Target } from "./local-map";
@@ -129,7 +130,9 @@ export function updateApp(
   return next;
 }
 
-function updateLive(state: LiveState, input: AppInput, dt: number, cfg: Config, newSeed: () => number): AppState {
+function updateLive(state: LiveState, input: AppInput, dt: number, base: Config, newSeed: () => number): AppState {
+  // Flights and attacks run with the robot's turret and countermeasures upgrades (#135).
+  const cfg = withUpgrades(base, state.dashboard.parts);
   const world = worldFor(cfg);
 
   if (state.screen === "dashboard") {

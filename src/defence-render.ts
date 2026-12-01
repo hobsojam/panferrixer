@@ -58,20 +58,29 @@ export function renderDefence(ctx: CanvasRenderingContext2D, s: DefenceState, sh
     ctx.globalAlpha = 1;
   }
 
-  // The two guns' rounds: a star from each side, converging on the bearing it was fired at.
-  const guns: [number, number][] = [
-    [w * 0.08, h * 0.8],
-    [w * 0.92, h * 0.8],
+  // The guns' rounds: a star from each side, converging on the bearing it was fired at. With the
+  // turret upgrade (#135) a second pair sits further in, and the two pairs take turns.
+  const allPairs: [number, number][][] = [
+    [
+      [w * 0.08, h * 0.8],
+      [w * 0.92, h * 0.8],
+    ],
+    [
+      [w * 0.2, h * 0.9],
+      [w * 0.8, h * 0.9],
+    ],
   ];
-  for (const shot of s.shots) {
-    if (shot.state !== "flying") continue;
+  const pairs = allPairs.slice(0, Math.max(1, Math.floor(cfg.defence.guns / 2)));
+  s.shots.forEach((shot, n) => {
+    if (shot.state !== "flying") return;
+    const guns = pairs[n % pairs.length];
     const f = Math.min(1, shotDistance(shot, s.elapsed, cfg) / cfg.defence.gunRange);
     const ease = (1 - 1 / (1 + 6 * f)) / (1 - 1 / 7); // fast out of the barrel, slowing into the distance
     const [tx, ty] = project(shot.yaw, shot.pitch);
     for (const [gx, gy] of guns) {
       drawStar(ctx, gx + (tx - gx) * ease, gy + (ty - gy) * ease, 7 * (1 - 0.75 * f), c.marker);
     }
-  }
+  });
 
   // The aim point: where the two streams meet.
   ctx.globalAlpha = 0.6;
