@@ -26,14 +26,11 @@ jobs:
       # Built on every run, so a PR that breaks the build fails here rather than at deploy.
       - run: npm run build
 
-      # Complements Dependabot: catches CVEs in what ships (runtime dependencies). Blocking.
-      - run: npm audit --omit=dev --audit-level=high
-
-      # Dev tools (vite, vitest) are not shipped, so their advisories are reported but do not block.
-      # Remove continue-on-error once the upstream fix lands and this passes.
-      - name: Audit dev dependencies (non-blocking)
-        run: npm audit --audit-level=high
-        continue-on-error: true
+      # Complements Dependabot: catches CVEs in all installed dependencies, dev tools included,
+      # since they run in CI with access to the repo. Blocking. If an advisory has no patched
+      # release, pin a fixed transitive version with npm overrides or allowlist that one
+      # advisory, rather than making the whole step non-blocking.
+      - run: npm audit --audit-level=high
 
       # The site is published only from main, after typecheck, tests and audit have passed.
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
