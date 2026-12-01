@@ -214,7 +214,9 @@ export const config = {
 
   // The signal decoder (#126): how its line is paced. Placeholders.
   decoder: {
-    holdSeconds: 4, // how long a line shows before the next
+    charsPerSecond: 30, // how fast a line types out
+    holdSeconds: 4, // how long a line holds once typed
+    fadeSeconds: 0.6, // then it fades
     localExpirySeconds: 8, // a local signal not shown this long after it happened is dropped
     backgroundExpirySeconds: 20, // a background one waits longer, since it waits for everything else
     repeatSeconds: 30, // the same enemy does not send the same message again within this

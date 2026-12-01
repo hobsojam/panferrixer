@@ -9,6 +9,7 @@ import {
   isPaused,
   isShielded,
   leaveTargeting,
+  stillTrue,
   destroyEnemy,
   markRuin,
   moveHunters,
@@ -26,7 +27,7 @@ import {
 } from "./dashboard";
 import { hitPlate, plateFacing, standing } from "./armour";
 import { hasDecoder, withUpgrades } from "./upgrades";
-import { stepDecoder } from "./signals";
+import { catchUp, stepDecoder } from "./signals";
 import { createDefence, fanHalfArc, hitBearings, stepDefence, summaryOver, type Aim, type DefenceState } from "./defence";
 import { createInitialState, flightSecondsFor, updateFlight } from "./flight";
 import { isEnemyKind, routeRuggedness, type Target } from "./local-map";
@@ -105,6 +106,15 @@ function volleysFor(kind: Target["kind"], cfg: Config): number {
 function rangeTo(dashboard: DashboardState, index: number, world: World): number {
   const p = positionOf(dashboard, index, world);
   return Math.hypot(p.x - dashboard.pos.x, p.y - dashboard.pos.y);
+}
+
+/**
+ * Back on the dashboard after a flight or an attack: the decoder's signals were held while it
+ * lasted, and now it shows at most the most important one still true (#126).
+ */
+function backFrom(s: DashboardState, world: World, cfg: Config): DashboardState {
+  const decoder = catchUp(s.decoder, s.events, s.time, s.location, hasDecoder(s.parts), world, cfg.decoder, (signal) => stillTrue(signal, s));
+  return { ...s, decoder };
 }
 
 /**
@@ -203,7 +213,7 @@ function updateLive(state: LiveState, input: AppInput, dt: number, base: Config,
     // (design-notes 4.10).
     const hit: DashboardState = { ...timed, plates: shields.plates };
     const spent = spendAttack(hit, state.attacker, world);
-    return { screen: "dashboard", dashboard: { ...spent, breatherUntil: spent.time + world.attackBreatherSeconds } };
+    return { screen: "dashboard", dashboard: backFrom({ ...spent, breatherUntil: spent.time + world.attackBreatherSeconds }, world, cfg) };
   }
 
   // Flight: presses are ignored, so a key tapped mid-flight cannot skip the result.
@@ -214,7 +224,7 @@ function updateLive(state: LiveState, input: AppInput, dt: number, base: Config,
     const destroyed = state.flight.phase === "hit" && !state.shielded && state.target.kind !== "power";
     const ruined = destroyed ? markRuin(back, state.targetIndex) : back;
     // A defender woken by this missile starts its wait before attacking only now (design-notes 4.4).
-    return { screen: "dashboard", dashboard: startHeldWaits(ruined, world) };
+    return { screen: "dashboard", dashboard: backFrom(startHeldWaits(ruined, world), world, cfg) };
   }
 
   // The shield clock and the batteries run in real time, so they keep running while a missile is in the air.

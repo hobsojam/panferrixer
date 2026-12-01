@@ -30,12 +30,15 @@ export type SoundEvent =
   | "missileHit"
   | "missileLaunch"
   | "destroyed"
-  | "powerDown";
+  | "powerDown"
+  | "signal";
 
 /** The sounds that a change between two app states should make. Pure, so it can be tested. */
 export function eventsBetween(prev: AppState, next: AppState, cfg: Config): SoundEvent[] {
   if (prev.screen === "dashboard" && next.screen === "flight") return ["launch"];
   if (prev.screen === "dashboard" && next.screen === "dashboard") return dashboardEvents(prev.dashboard, next.dashboard, cfg);
+  // Back from a flight or an attack, the decoder may have a line waiting (#126).
+  if ((prev.screen === "flight" || prev.screen === "defence") && next.screen === "dashboard") return next.dashboard.decoder.showing ? ["signal"] : [];
   if (prev.screen === "flight" && next.screen === "flight") return flightEvents(prev.flight, next.flight, next.shielded);
   // The warning beat (design-notes 4.8): a sensor alarm as the attack takes the screen.
   if (prev.screen === "dashboard" && next.screen === "defence") return ["incoming"];
@@ -61,6 +64,8 @@ function dashboardEvents(prev: DashboardState, next: DashboardState, cfg: Config
     else events.push(next.scan.close ? "scanNear" : "scanFar");
   }
   if (next.found.length > prev.found.length || next.parts.length > prev.parts.length) events.push("pickup");
+  // A soft blip as a new decoder line starts to type out (#126).
+  if (next.decoder.showing !== null && next.decoder.showing !== prev.decoder.showing) events.push("signal");
 
   const wasLow = isLow(prev.energyCells, cfg) || isLow(standing(prev.plates), cfg);
   const low = isLow(next.energyCells, cfg) || isLow(standing(next.plates), cfg);
@@ -231,6 +236,8 @@ const PLAY: Record<SoundEvent, Player> = {
   },
   scanFar: (c, t) => tone(c, t, 1200, 0.25, "sine", 0.2),
   scanNothing: (c, t) => tone(c, t, 300, 0.25, "sine", 0.12, 200),
+  // The decoder's blip (#126): short, high and quiet, so it never competes with a warning.
+  signal: (c, t) => tone(c, t, 1560, 0.05, "sine", 0.08),
   pickup: (c, t) => {
     tone(c, t, 660, 0.12, "sine", 0.2);
     tone(c, t + 0.06, 880, 0.12, "sine", 0.2);
