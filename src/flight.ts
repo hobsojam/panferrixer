@@ -71,13 +71,14 @@ export function jamSpells(seed: number, totalDistance: number, cfg: Config): Jam
 
 /**
  * How badly the flight is jammed now, from 0 (clear) to 1 (the marker is gone). It ramps up and
- * down over the flicker time at each end of a spell, where the marker flickers.
+ * down over the flicker time at each end of a spell, where the marker flickers. Countermeasures
+ * (#135) cap it below 1, so the marker flickers through a spell but is never lost.
  */
 export function jamLevel(state: FlightState, cfg: Config): number {
   const ramp = cfg.jammer.flickerSeconds;
   for (const spell of state.jams) {
     if (state.elapsed < spell.start || state.elapsed > spell.end) continue;
-    return Math.min(1, (state.elapsed - spell.start) / ramp, (spell.end - state.elapsed) / ramp);
+    return Math.min(cfg.jammer.maxLevel, (state.elapsed - spell.start) / ramp, (spell.end - state.elapsed) / ramp);
   }
   return 0;
 }

@@ -2,7 +2,8 @@ import { latestEvent } from "./events";
 import { cracksOn, plateToMend, standing } from "./armour";
 import { ART, fittingStrokes, hasArt, strokeArt } from "./building-art";
 import type { Config } from "./config";
-import { AVAILABLE_VERBS, VERB_GRID, blipStrength, buildingCells, gridDisableReady, isHidden, isInsideBuilding, isLow, isPaused, isResting, isSuppressed, networkMarkers, positionOf, ringReach, routeTo, selectedVerb, worldFor, type DashboardState, type World, type Verb } from "./dashboard";
+import { AVAILABLE_VERBS, VERB_GRID, blipStrength, buildingCells, energyMax, gridDisableReady, isHidden, isInsideBuilding, isLow, isPaused, isResting, isSuppressed, missileRack, networkMarkers, positionOf, ringReach, routeTo, selectedVerb, worldFor, type DashboardState, type World, type Verb } from "./dashboard";
+import { UPGRADES, UPGRADE_LABELS, holds, upgradeDescription, upgradeOf } from "./upgrades";
 import type { Target } from "./local-map";
 import { drawCracks, tracePlate } from "./plates";
 import { drawGlow } from "./render";
@@ -14,6 +15,9 @@ const VERB_LABELS: Record<Verb, string> = {
   missile: "MISSILE",
   gridDisable: "GRID DISABLE",
 };
+
+/** How long the dashboard shows what a newly collected part gives. */
+const PART_MESSAGE_SECONDS = 4;
 
 /** How long the map shows that a comms centre has reported the robot. */
 const REPORT_WARNING_SECONDS = 4;
@@ -40,15 +44,16 @@ export function renderDashboard(ctx: CanvasRenderingContext2D, state: DashboardS
   ctx.fillStyle = c.background;
   ctx.fillRect(0, 0, w, h);
 
-  drawNameBar(ctx, cfg);
+  drawNameBar(ctx, state, cfg);
   drawTracePanel(ctx, state, cfg);
   drawVerbGrid(ctx, state, cfg);
   drawSidePanel(ctx, state, world, cfg);
-  drawGauge(ctx, "ENERGY", energyUnits(state.energyCells, cfg.dashboard.energyCells, cfg), 330, cfg, "cell", state.time);
+  drawGauge(ctx, "ENERGY", energyUnits(state.energyCells, energyMax(state, world), cfg), 330, cfg, "cell", state.time);
   const rest = isResting(state, world);
   drawGauge(ctx, "SHIELDS", plateUnits(state.plates, rest ? state.mendProgress : null, cfg), 384, cfg, "plate", state.time);
-  drawGauge(ctx, "MISSILES", rackUnits(state.missiles, cfg), 438, cfg, "round", state.time);
+  drawGauge(ctx, "MISSILES", rackUnits(state.missiles, missileRack(state, world)), 438, cfg, "round", state.time);
   if (isLow(state.energyCells, cfg)) drawLowPower(ctx, state.time, cfg);
+  else if (state.lastPart && state.time - state.lastPart.at < PART_MESSAGE_SECONDS) drawPartMessage(ctx, state, cfg);
   else if (rest) drawText(ctx, "RECHARGING", cfg.canvas.width / 2, 316, 15, cfg.colors.shield, 1, "monospace");
 
   drawText(ctx, hintFor(state, soundOn), w / 2, h - 28, 14, c.text, 0.8, "monospace");
@@ -69,12 +74,30 @@ function hintFor(state: DashboardState, soundOn: boolean): string {
 const PANEL_TOP = 70;
 const PANEL_BOTTOM = 300;
 
-function drawNameBar(ctx: CanvasRenderingContext2D, cfg: Config): void {
+/**
+ * The robot's name and form, which grows a mark with each part (#135), and every upgrade:
+ * the ones held lit, the rest dim, so the player sees what there is still to find.
+ */
+function drawNameBar(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config): void {
   const { width: w } = cfg.canvas;
   ctx.strokeStyle = cfg.colors.panelDim;
   ctx.lineWidth = 1.5;
   ctx.strokeRect(20, 16, w - 40, 36);
-  drawText(ctx, `FORM  ${cfg.dashboard.formName}`, 36, 34, 16, cfg.colors.text, 1, "monospace", "left");
+  drawText(ctx, `FORM  ${cfg.dashboard.formName} MK ${state.parts.length + 1}`, 36, 34, 16, cfg.colors.text, 1, "monospace", "left");
+  let x = w - 36;
+  for (const upgrade of [...UPGRADES].reverse()) {
+    const label = UPGRADE_LABELS[upgrade];
+    const held = holds(state.parts, upgrade);
+    drawText(ctx, label, x, 34, 13, held ? cfg.colors.text : cfg.colors.panelDim, held ? 1 : 0.8, "monospace", "right");
+    x -= label.length * 8 + 14;
+  }
+}
+
+/** What the part just collected gives, where LOW POWER and RECHARGING show. */
+function drawPartMessage(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config): void {
+  if (!state.lastPart) return;
+  const text = `PART ${state.parts.length}/${cfg.localMap.partCount}: ${upgradeDescription(upgradeOf(state.lastPart.part), cfg)}`;
+  drawText(ctx, text, cfg.canvas.width / 2, 316, 15, cfg.colors.text, 1, "monospace");
 }
 
 function drawTracePanel(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config): void {
@@ -629,8 +652,8 @@ function plateUnits(plates: readonly number[], mending: number | null, cfg: Conf
 }
 
 /** The rack as upright rounds, one per missile; empty slots show dim. Nothing flashes: an empty rack is not a danger in itself. */
-function rackUnits(missiles: number, cfg: Config): GaugeUnit[] {
-  return Array.from({ length: cfg.dashboard.missileRack }, (_, i) => ({ part: i < missiles ? 1 : 0, cracks: 0, flash: false }));
+function rackUnits(missiles: number, slots: number): GaugeUnit[] {
+  return Array.from({ length: slots }, (_, i) => ({ part: i < missiles ? 1 : 0, cracks: 0, flash: false }));
 }
 
 type GaugeShape = "cell" | "plate" | "round";

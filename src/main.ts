@@ -1,5 +1,6 @@
 import { createAppState, shieldsDuringAttack, updateApp, type AppState, type LiveState } from "./app";
 import { config } from "./config";
+import { withUpgrades } from "./upgrades";
 import { worldFor, type Action } from "./dashboard";
 import { renderDashboard } from "./dashboard-render";
 import { combineAim, mouseAim } from "./defence";
@@ -55,7 +56,7 @@ function frame(now: number): void {
   const mouse = steps > 0 ? input.consumeMouse() : { dx: 0, dy: 0 };
   while (accumulator >= fixedDt) {
     const before = state;
-    const aim = combineAim(input.getAim(), mouseAim(mouse.dx / steps, mouse.dy / steps, fixedDt, config));
+    const aim = combineAim(input.getAim(), mouseAim(mouse.dx / steps, mouse.dy / steps, fixedDt, fitted(state)));
     const raw = { actions: pending, steering: input.getSteering(), aim, fire: input.isFireHeld() };
     // Presses made on one screen must not spill onto the next.
     const gated = gateInput(gate, state.screen, raw, fixedDt, config);
@@ -80,13 +81,19 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+/** The config with the robot's turret and countermeasures upgrades (#135), as the update uses it. */
+function fitted(s: AppState): typeof config {
+  return s.screen === "destroyed" ? config : withUpgrades(config, s.dashboard.parts);
+}
+
 function renderLive(s: LiveState): void {
+  const cfg = fitted(s);
   if (s.screen === "dashboard") {
-    renderDashboard(ctx!, s.dashboard, config, !sound.isMuted());
+    renderDashboard(ctx!, s.dashboard, cfg, !sound.isMuted());
   } else if (s.screen === "defence") {
-    renderDefence(ctx!, s.defence, shieldsDuringAttack(s.dashboard, s.defence, config), config, input.isPointerLocked(), attackerName(s.attacker));
+    renderDefence(ctx!, s.defence, shieldsDuringAttack(s.dashboard, s.defence, cfg), cfg, input.isPointerLocked(), attackerName(s.attacker));
   } else {
-    render(ctx!, s.flight, config, s.target.kind, s.shielded, s.target.defences);
+    render(ctx!, s.flight, cfg, s.target.kind, s.shielded, s.target.defences);
   }
 }
 
