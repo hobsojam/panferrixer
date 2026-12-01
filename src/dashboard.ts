@@ -5,6 +5,7 @@ import { EMPTY_LOG, record, type EventLog, type GameEventBody } from "./events";
 import { allWhole, fullPlates, mendWeakest, plateToMend } from "./armour";
 import { canWalk, reachableGoal, stepToward } from "./enemy-move";
 import { holds, upgradeOf } from "./upgrades";
+import { QUIET_DECODER, type DecoderState } from "./signals";
 import { cellKey, findRoute, findRouteToAny, isPassable, OFFSETS, walkPoint, type Blocked } from "./route";
 
 /** The four verbs from design-notes 4.6. All four work. */
@@ -137,6 +138,7 @@ export interface DashboardState {
   found: Salvage[]; // supplies the robot has collected, each from its ruin
   parts: number[]; // the parts the robot has collected, in the order found
   lastPart: { part: number; at: number } | null; // the part most recently collected, and when: shown for a moment
+  decoder: DecoderState; // the signal decoder's line and what waits for it (#126, signals.ts)
   missiles: number; // in the rack; one is used by every launch
   scan: ScanResult | null; // the last scan, shown until the next one
   // Network power: for each network (town index), the dashboard time at which its shields come back.
@@ -370,6 +372,7 @@ export function createDashboardState(cfg: Config): DashboardState {
     found: [],
     parts: [],
     lastPart: null,
+    decoder: QUIET_DECODER,
     scan: null,
     suppressedUntil: {},
     gridReadyAt: 0,

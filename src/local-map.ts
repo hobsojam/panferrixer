@@ -542,6 +542,9 @@ function rollSupplies(targets: readonly Target[], cfg: LocalMapConfig): Target[]
  * weighted by kind (domes are the haystack). Drawn from its own stream, so nothing else moves.
  * If too few buildings qualify, fewer parts are placed; the tests hold the default world to the
  * full set.
+ *
+ * The last part is the signal decoder (#126), placed after the others by its own rule and its
+ * own stream (placeDecoder), so adding it moved none of them.
  */
 function placeParts(map: LocalMap, towns: Town[], targets: readonly Target[], bands: readonly Band[], cfg: LocalMapConfig): Target[] {
   const rng = createRng(cfg.worldSeed * 5227 + 11);
@@ -558,7 +561,7 @@ function placeParts(map: LocalMap, towns: Town[], targets: readonly Target[], ba
     .filter((c) => c.weight > 0 && c.network !== cfg.startTown && reachable(targets[c.index]));
   const perNetwork = new Map<number, number>();
   const parts = new Map<number, number>(); // target index to part
-  while (parts.size < cfg.partCount && candidates.length > 0) {
+  while (parts.size < cfg.partCount - 1 && candidates.length > 0) {
     // The first few go to far towns (design-notes 4.5), so the deepest towns are worth the trip.
     const far = candidates.filter((c) => bands[c.network] === "far");
     const pool = parts.size < cfg.partsFarMin && far.length > 0 ? far : candidates;
@@ -570,7 +573,29 @@ function placeParts(map: LocalMap, towns: Town[], targets: readonly Target[], ba
     perNetwork.set(chosen.network, count);
     candidates = candidates.filter((c) => c !== chosen && (c.network !== chosen.network || count < cfg.partsPerNetworkMax));
   }
+  placeDecoder(cfg, bands, candidates, parts, perNetwork);
   return targets.map((t, index) => (parts.has(index) ? { ...t, part: parts.get(index) } : t));
+}
+
+/**
+ * The signal decoder (#126), the last part: always in a near town other than the start town, so
+ * it is usually found early, by the same rules as the others otherwise (a building that can hold
+ * a part, reachable, none already there, the network not full).
+ */
+function placeDecoder(
+  cfg: LocalMapConfig,
+  bands: readonly Band[],
+  candidates: readonly { index: number; weight: number; network: number }[],
+  parts: Map<number, number>,
+  perNetwork: Map<number, number>
+): void {
+  const rng = createRng(cfg.worldSeed * 6311 + 3);
+  const pool = candidates.filter((c) => bands[c.network] === "near" && !parts.has(c.index) && (perNetwork.get(c.network) ?? 0) < cfg.partsPerNetworkMax);
+  if (pool.length === 0) return;
+  const total = pool.reduce((sum, c) => sum + c.weight, 0);
+  let pick = rng() * total;
+  const chosen = pool.find((c) => (pick -= c.weight) < 0) ?? pool[pool.length - 1];
+  parts.set(chosen.index, cfg.partCount - 1);
 }
 
 /**

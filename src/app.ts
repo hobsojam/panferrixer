@@ -25,7 +25,8 @@ import {
   type World,
 } from "./dashboard";
 import { hitPlate, plateFacing, standing } from "./armour";
-import { withUpgrades } from "./upgrades";
+import { hasDecoder, withUpgrades } from "./upgrades";
+import { stepDecoder } from "./signals";
 import { createDefence, fanHalfArc, hitBearings, stepDefence, summaryOver, type Aim, type DefenceState } from "./defence";
 import { createInitialState, flightSecondsFor, updateFlight } from "./flight";
 import { isEnemyKind, routeRuggedness, type Target } from "./local-map";
@@ -141,7 +142,13 @@ function updateLive(state: LiveState, input: AppInput, dt: number, base: Config,
     // attack. While a chooser is open time stops (design-notes 4.10): they hold still, and
     // nobody attacks.
     const paused = isPaused(state.dashboard);
-    const dashboard = paused ? step.state : moveHunters(step.state, world, dt);
+    const moved = paused ? step.state : moveHunters(step.state, world, dt);
+    // The decoder reads what happened (#126). It runs on the dashboard only: what happens during
+    // a flight or an attack waits in the log until the robot is back.
+    const dashboard: DashboardState = {
+      ...moved,
+      decoder: stepDecoder(moved.decoder, moved.events, moved.time, moved.location, hasDecoder(moved.parts), world, cfg.decoder),
+    };
     if (step.fire) {
       return {
         screen: "flight",

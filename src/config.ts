@@ -212,6 +212,14 @@ export const config = {
     gridDisableCooldownSeconds: 40, // grid disable: ready again sooner than 60
   },
 
+  // The signal decoder (#126): how its line is paced. Placeholders.
+  decoder: {
+    holdSeconds: 4, // how long a line shows before the next
+    localExpirySeconds: 8, // a local signal not shown this long after it happened is dropped
+    backgroundExpirySeconds: 20, // a background one waits longer, since it waits for everything else
+    repeatSeconds: 30, // the same enemy does not send the same message again within this
+  },
+
   // The dashboard between missiles (design-notes 4.6). Counts are starting and full values;
   // drain and refill are in the energy block above.
   dashboard: {
@@ -341,7 +349,7 @@ export const config = {
       assessor: { energy: { min: 2, max: 4, chance: 0.5 }, armour: { min: 1, max: 3, chance: 0.5 }, missiles: { min: 2, max: 4, chance: 0.5 } },
     },
     // Parts (design-notes 4.4): a fixed set placed over the world, not rolled. Placeholders.
-    partCount: 6, // one per upgrade (upgrades.ts): part n always gives upgrade n
+    partCount: 7, // one per upgrade (upgrades.ts), part n giving upgrade n, then the signal decoder (#126), always in a near town
     partWeights: { dome: 3, commsCentre: 1 }, // domes are the haystack; electronics may hold a part too
     partsPerNetworkMax: 2, // some networks hold none and a few hold two
     // Difficulty by distance (design-notes 4.5). Placeholders.

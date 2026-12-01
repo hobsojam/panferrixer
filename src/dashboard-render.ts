@@ -3,7 +3,8 @@ import { cracksOn, plateToMend, standing } from "./armour";
 import { ART, fittingStrokes, hasArt, strokeArt } from "./building-art";
 import type { Config } from "./config";
 import { AVAILABLE_VERBS, VERB_GRID, blipStrength, buildingCells, energyMax, gridDisableReady, isHidden, isInsideBuilding, isLow, isPaused, isResting, isSuppressed, missileRack, networkMarkers, positionOf, ringReach, routeTo, selectedVerb, worldFor, type DashboardState, type World, type Verb } from "./dashboard";
-import { UPGRADES, UPGRADE_LABELS, holds, upgradeDescription, upgradeOf } from "./upgrades";
+import { UPGRADES, UPGRADE_LABELS, hasDecoder, holds, partDescription } from "./upgrades";
+import { signalText } from "./signals";
 import type { Target } from "./local-map";
 import { drawCracks, tracePlate } from "./plates";
 import { drawGlow } from "./render";
@@ -56,6 +57,7 @@ export function renderDashboard(ctx: CanvasRenderingContext2D, state: DashboardS
   else if (state.lastPart && state.time - state.lastPart.at < PART_MESSAGE_SECONDS) drawPartMessage(ctx, state, cfg);
   else if (rest) drawText(ctx, "RECHARGING", cfg.canvas.width / 2, 316, 15, cfg.colors.shield, 1, "monospace");
 
+  drawSignal(ctx, state, cfg);
   drawText(ctx, hintFor(state, soundOn), w / 2, h - 28, 14, c.text, 0.8, "monospace");
 
   ctx.strokeStyle = c.frame;
@@ -75,8 +77,8 @@ const PANEL_TOP = 70;
 const PANEL_BOTTOM = 300;
 
 /**
- * The robot's name and form, which grows a mark with each part (#135), and every upgrade:
- * the ones held lit, the rest dim, so the player sees what there is still to find.
+ * The robot's name and form, which grows a mark with each part (#135), and every upgrade and
+ * the decoder: the ones held lit, the rest dim, so the player sees what there is still to find.
  */
 function drawNameBar(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config): void {
   const { width: w } = cfg.canvas;
@@ -84,19 +86,30 @@ function drawNameBar(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: 
   ctx.lineWidth = 1.5;
   ctx.strokeRect(20, 16, w - 40, 36);
   drawText(ctx, `FORM  ${cfg.dashboard.formName} MK ${state.parts.length + 1}`, 36, 34, 16, cfg.colors.text, 1, "monospace", "left");
+  const parts = [...UPGRADES.map((u) => ({ label: UPGRADE_LABELS[u], held: holds(state.parts, u) })), { label: "DECODER", held: hasDecoder(state.parts) }];
   let x = w - 36;
-  for (const upgrade of [...UPGRADES].reverse()) {
-    const label = UPGRADE_LABELS[upgrade];
-    const held = holds(state.parts, upgrade);
+  for (const { label, held } of parts.reverse()) {
     drawText(ctx, label, x, 34, 13, held ? cfg.colors.text : cfg.colors.panelDim, held ? 1 : 0.8, "monospace", "right");
     x -= label.length * 8 + 14;
   }
 }
 
+/**
+ * The decoder's line (#126): one message in a fixed place under the gauges, in the alert colour
+ * only when it is urgent. Nothing shows until the decoder is collected.
+ */
+function drawSignal(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config): void {
+  const showing = state.decoder.showing;
+  if (showing === null) return;
+  const color = showing.signal.priority === "urgent" ? cfg.colors.alert : cfg.colors.text;
+  drawText(ctx, "DECODER", 20, 512, 14, cfg.colors.text, 1, "monospace", "left");
+  drawText(ctx, signalText(showing.signal), 150, 512, 16, color, 1, "monospace", "left");
+}
+
 /** What the part just collected gives, where LOW POWER and RECHARGING show. */
 function drawPartMessage(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config): void {
   if (!state.lastPart) return;
-  const text = `PART ${state.parts.length}/${cfg.localMap.partCount}: ${upgradeDescription(upgradeOf(state.lastPart.part), cfg)}`;
+  const text = `PART ${state.parts.length}/${cfg.localMap.partCount}: ${partDescription(state.lastPart.part, cfg)}`;
   drawText(ctx, text, cfg.canvas.width / 2, 316, 15, cfg.colors.text, 1, "monospace");
 }
 
