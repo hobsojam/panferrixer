@@ -4,7 +4,7 @@ import { ART, fittingStrokes, hasArt, strokeArt } from "./building-art";
 import type { Config } from "./config";
 import { AVAILABLE_VERBS, VERB_GRID, blipStrength, buildingCells, energyMax, gridDisableReady, isHidden, isInsideBuilding, isLow, isPaused, isResting, isSuppressed, missileRack, networkMarkers, positionOf, ringReach, routeTo, selectedVerb, worldFor, type DashboardState, type World, type Verb } from "./dashboard";
 import { UPGRADES, UPGRADE_LABELS, hasDecoder, holds, partDescription } from "./upgrades";
-import { signalText } from "./signals";
+import { lineView, type Signal } from "./signals";
 import type { Target } from "./local-map";
 import { drawCracks, tracePlate } from "./plates";
 import { drawGlow } from "./render";
@@ -99,11 +99,36 @@ function drawNameBar(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: 
  * only when it is urgent. Nothing shows until the decoder is collected.
  */
 function drawSignal(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config): void {
-  const showing = state.decoder.showing;
-  if (showing === null) return;
-  const color = showing.signal.priority === "urgent" ? cfg.colors.alert : cfg.colors.text;
+  const view = lineView(state.decoder, state.time, cfg.decoder);
+  if (view === null) return;
   drawText(ctx, "DECODER", 20, 512, 14, cfg.colors.text, 1, "monospace", "left");
-  drawText(ctx, signalText(showing.signal), 150, 512, 16, color, 1, "monospace", "left");
+  drawText(ctx, view.text, 150, 512, 16, signalColor(view.signal, cfg), view.alpha, "monospace", "left");
+}
+
+/** The alert colour is for urgent signals only (#126). */
+function signalColor(signal: Signal, cfg: Config): string {
+  return signal.priority === "urgent" ? cfg.colors.alert : cfg.colors.text;
+}
+
+/**
+ * The signal on screen, if any, for the map's pulse: the sending network on the full map, the
+ * sending units on the local map (#126).
+ */
+function shownSignal(state: DashboardState, cfg: Config): Signal | null {
+  return lineView(state.decoder, state.time, cfg.decoder)?.signal ?? null;
+}
+
+/** A ring that swells and fades round a sender, twice a second. */
+function drawSignalPulse(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, time: number, color: string): void {
+  const k = (time * 2) % 1;
+  ctx.save();
+  ctx.globalAlpha = 1 - k;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(x, y, radius * (0.6 + 0.8 * k), 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** What the part just collected gives, where LOW POWER and RECHARGING show. */
@@ -384,6 +409,14 @@ function drawLocalMap(
     ctx.globalAlpha = 1;
   });
 
+  const signal = shownSignal(state, cfg);
+  for (const sender of signal?.senders ?? []) {
+    if (isHidden(state, sender, world)) continue;
+    const at = positionOf(state, sender, world);
+    const [sx, sy] = toScreen(at.x, at.y);
+    drawSignalPulse(ctx, sx, sy, cfg.dashboard.targetIconWidth * 0.7, state.time, signalColor(signal!, cfg));
+  }
+
   if (isPaused(state)) drawTimeStopped(ctx, x, y, w, h, cfg);
 
   if (state.mode !== "browse") {
@@ -407,9 +440,11 @@ function drawLocalMap(
   ctx.restore();
 
   drawText(ctx, "LOCAL", x + 6, y + 8, 11, c.text, 0.7, "monospace", "left");
-  // A comms centre has just reported the robot (#71).
+  // A comms centre has just reported the robot (#71). While the decoder's line carries the report
+  // (INTRUDER LOGGED), the map does not say it again (decided, author, #126).
   const report = latestEvent(state.events, "robotReported");
-  if (report !== null && state.time - report.time < REPORT_WARNING_SECONDS) {
+  const carried = shownSignal(state, cfg)?.topic === "intruder";
+  if (report !== null && state.time - report.time < REPORT_WARNING_SECONDS && !carried) {
     drawText(ctx, "REPORTED BY COMMS", x + w - 6, y + 8, 11, c.alert, 1, "monospace", "right");
   }
 }
@@ -484,8 +519,10 @@ function drawFullMap(
   // Each network is marked by its power station (#90): a real place, never destroyed. While its
   // power is cut the station is drawn in the shield colour inside a dashed ring, until it comes back.
   const iconHalf = FULL_MAP_STATION_HALF_SIZE;
+  const signal = shownSignal(state, cfg);
   for (const m of networkMarkers(state, world)) {
     const [mx, my] = toScreen(m.col, m.row);
+    if (signal !== null && signal.network === m.network) drawSignalPulse(ctx, mx, my, iconHalf * 2.5, state.time, signalColor(signal, cfg));
     const color = m.down ? c.shield : c.text;
     strokeArt(ctx, ART.power.simple, mx, my + iconHalf / 2, iconHalf, color, 1, 0);
     if (!m.down) continue;

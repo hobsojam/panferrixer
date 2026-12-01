@@ -17,6 +17,9 @@ import type { Target } from "./local-map";
  * - **Background** (builds, overdue deliveries): shown only when nothing else waits.
  * - A burst of one kind from one network merges into one line (`NET 2: 3 UNITS RESPONDING`), and
  *   the same enemy does not send the same message again within `repeatSeconds`.
+ * - **Shown** as one line, typed out, held, then faded (`lineSeconds`, `lineView`).
+ * - **Held** during flights and attacks: events wait in the log, and on return `catchUp` shows at
+ *   most the most important one that is still true.
  */
 
 export type Priority = "urgent" | "local" | "background";
@@ -30,6 +33,7 @@ export interface Signal {
   unit: string | null; // the one unit it names, such as HUNTER 1; null once merged or when it names none
   count: number; // how many events it stands for, once merged
   time: number; // when the first of them happened
+  senders: number[]; // the enemies it comes from, for the map's pulse and the "still true" check
 }
 
 export interface DecoderState {
@@ -70,8 +74,8 @@ export function unitName(index: number, world: SignalWorld): string {
 
 /** The signal an event sends, or null when it sends none. Wording is provisional (#126). */
 export function signalFor(event: GameEvent, world: SignalWorld): (Signal & { enemy: number | null }) | null {
-  const base = { network: event.network, count: 1, time: event.time };
   const enemy = "enemy" in event ? event.enemy : null;
+  const base = { network: event.network, count: 1, time: event.time, senders: enemy === null ? [] : [enemy] };
   const unit = enemy === null ? null : unitName(enemy, world);
   switch (event.kind) {
     case "robotReported":
@@ -135,19 +139,10 @@ export function stepDecoder(d: DecoderState, log: EventLog, now: number, here: n
   const events = eventsSince(log, d.read);
   if (!held) return events.length === 0 && d.read === log.next ? d : { ...QUIET_DECODER, read: log.next };
 
+  const heard = hearAll(events, here, d.sent, world, cfg);
   let queue = d.queue;
   let showing = d.showing;
-  let sent = d.sent;
-  for (const event of events) {
-    const signal = signalFor(event, world);
-    if (signal === null) continue;
-    if (signal.priority !== "urgent" && !inRange(signal.network, here, world)) continue;
-    const { enemy, ...line } = signal;
-    if (enemy !== null) {
-      const key = `${enemy}:${line.topic}`;
-      if (sent[key] !== undefined && event.time - sent[key] < cfg.repeatSeconds) continue;
-      sent = { ...sent, [key]: event.time };
-    }
+  for (const line of heard.signals) {
     if (line.priority === "urgent") {
       showing = { signal: line, since: now };
       continue;
@@ -155,13 +150,15 @@ export function stepDecoder(d: DecoderState, log: EventLog, now: number, here: n
     const same = queue.findIndex((q) => q.topic === line.topic && q.network === line.network);
     queue =
       same >= 0
-        ? queue.map((q, i) => (i === same ? { ...q, count: q.count + 1, unit: q.unit === line.unit ? q.unit : null } : q))
+        ? queue.map((q, i) =>
+            i === same ? { ...q, count: q.count + 1, unit: q.unit === line.unit ? q.unit : null, senders: [...q.senders, ...line.senders] } : q
+          )
         : [...queue, line];
   }
 
   // Waiting signals go stale: a local one soon, a background one later.
   queue = queue.filter((q) => now - q.time < (q.priority === "local" ? cfg.localExpirySeconds : cfg.backgroundExpirySeconds));
-  if (showing !== null && now - showing.since >= cfg.holdSeconds) showing = null;
+  if (showing !== null && now - showing.since >= lineSeconds(showing.signal, cfg)) showing = null;
   if (showing === null) {
     const next = queue.find((q) => q.priority === "local") ?? queue[0];
     if (next) {
@@ -169,5 +166,74 @@ export function stepDecoder(d: DecoderState, log: EventLog, now: number, here: n
       queue = queue.filter((q) => q !== next);
     }
   }
-  return { read: log.next, queue, showing, sent };
+  return { read: log.next, queue, showing, sent: heard.sent };
+}
+
+/** The signals a run of events sends, within range and outside the repeat cooldown, in order. */
+function hearAll(
+  events: readonly GameEvent[],
+  here: number,
+  sent: Record<string, number>,
+  world: SignalWorld,
+  cfg: Config["decoder"]
+): { signals: Signal[]; sent: Record<string, number> } {
+  const signals: Signal[] = [];
+  let out = sent;
+  for (const event of events) {
+    const signal = signalFor(event, world);
+    if (signal === null) continue;
+    if (signal.priority !== "urgent" && !inRange(signal.network, here, world)) continue;
+    const { enemy, ...line } = signal;
+    if (enemy !== null) {
+      const key = `${enemy}:${line.topic}`;
+      if (out[key] !== undefined && event.time - out[key] < cfg.repeatSeconds) continue;
+      out = { ...out, [key]: event.time };
+    }
+    signals.push(line);
+  }
+  return { signals, sent: out };
+}
+
+const RANK: Record<Priority, number> = { urgent: 0, local: 1, background: 2 };
+
+/**
+ * Back on the dashboard after a flight or an attack (#126). Signals were held while it lasted:
+ * now at most one is shown, the most important that is still true (`stillTrue`), the latest of
+ * its rank. Everything else that waited is dropped, so the player is not met by a backlog.
+ */
+export function catchUp(
+  d: DecoderState,
+  log: EventLog,
+  now: number,
+  here: number,
+  held: boolean,
+  world: SignalWorld,
+  cfg: Config["decoder"],
+  stillTrue: (signal: Signal) => boolean
+): DecoderState {
+  if (!held) return { ...QUIET_DECODER, read: log.next };
+  const heard = hearAll(eventsSince(log, d.read), here, d.sent, world, cfg);
+  const candidates = [...(d.showing ? [d.showing.signal] : []), ...d.queue, ...heard.signals].filter(stillTrue);
+  let best: Signal | null = null;
+  for (const c of candidates) {
+    if (best === null || RANK[c.priority] < RANK[best.priority] || (RANK[c.priority] === RANK[best.priority] && c.time >= best.time)) best = c;
+  }
+  return { read: log.next, queue: [], showing: best === null ? null : { signal: best, since: now }, sent: heard.sent };
+}
+
+/** How long a line stays: typed out, held, then faded. */
+export function lineSeconds(signal: Signal, cfg: Config["decoder"]): number {
+  return signalText(signal).length / cfg.charsPerSecond + cfg.holdSeconds + cfg.fadeSeconds;
+}
+
+/** What the line shows now: the part typed so far and how bright it is, or null when nothing shows. */
+export function lineView(d: DecoderState, now: number, cfg: Config["decoder"]): { text: string; alpha: number; signal: Signal } | null {
+  if (d.showing === null) return null;
+  const age = now - d.showing.since;
+  const total = lineSeconds(d.showing.signal, cfg);
+  if (age >= total) return null;
+  const full = signalText(d.showing.signal);
+  const typed = Math.min(full.length, Math.floor(age * cfg.charsPerSecond));
+  const alpha = Math.max(0, Math.min(1, (total - age) / cfg.fadeSeconds));
+  return { text: full.slice(0, typed), alpha, signal: d.showing.signal };
 }

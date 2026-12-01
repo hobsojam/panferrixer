@@ -4,7 +4,7 @@ import { config } from "../src/config";
 import { createDashboardState, worldFor } from "../src/dashboard";
 import { EMPTY_LOG, record, type EventLog, type GameEventBody } from "../src/events";
 import { generateWorld, type Target } from "../src/local-map";
-import { QUIET_DECODER, signalText, stepDecoder, unitName, type DecoderState, type SignalWorld } from "../src/signals";
+import { QUIET_DECODER, lineSeconds, signalText, stepDecoder, unitName, type DecoderState, type SignalWorld } from "../src/signals";
 import { DECODER_PART, partDescription } from "../src/upgrades";
 import { MANY_WORLDS_TIMEOUT_MS } from "./helpers";
 
@@ -124,8 +124,11 @@ describe("priority and expiry", () => {
     const log = logOf([1, { kind: "enemyAlerted", enemy: HUNTER }, 0], [1, { kind: "underFire", enemy: PATROL_1 }, 0]);
     const first = hear(log, 1);
     expect(line(first)).toBe("NET 1: HUNTER 1 CONTACT");
-    expect(line(hear(log, 1 + cfg.holdSeconds - 0.1, first))).toBe("NET 1: HUNTER 1 CONTACT");
-    expect(line(hear(log, 1 + cfg.holdSeconds, first))).toBe("NET 1: PATROL 1 INCOMING");
+    // Typed out, held, then faded.
+    const lasts = lineSeconds(first.showing!.signal, cfg);
+    expect(lasts).toBeCloseTo("NET 1: HUNTER 1 CONTACT".length / cfg.charsPerSecond + cfg.holdSeconds + cfg.fadeSeconds, 9);
+    expect(line(hear(log, 1 + lasts - 0.1, first))).toBe("NET 1: HUNTER 1 CONTACT");
+    expect(line(hear(log, 1 + lasts, first))).toBe("NET 1: PATROL 1 INCOMING");
   });
 
   it("a background signal waits while a local one waits", () => {
@@ -139,7 +142,7 @@ describe("priority and expiry", () => {
     let d = hear(log, 1);
     d = hear(log, 1 + cfg.localExpirySeconds, { ...d, showing: { ...d.showing!, since: 1 + cfg.localExpirySeconds - 1 } });
     expect(d.queue).toEqual([]);
-    d = hear(log, 1 + cfg.localExpirySeconds + cfg.holdSeconds, d);
+    d = hear(log, 1 + cfg.localExpirySeconds + lineSeconds(d.showing!.signal, cfg), d);
     expect(d.showing).toBeNull();
   });
 

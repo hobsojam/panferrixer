@@ -5,7 +5,7 @@ import { EMPTY_LOG, record, type EventLog, type GameEventBody } from "./events";
 import { allWhole, fullPlates, mendWeakest, plateToMend } from "./armour";
 import { canWalk, reachableGoal, stepToward } from "./enemy-move";
 import { holds, upgradeOf } from "./upgrades";
-import { QUIET_DECODER, type DecoderState } from "./signals";
+import { QUIET_DECODER, type DecoderState, type Signal } from "./signals";
 import { cellKey, findRoute, findRouteToAny, isPassable, OFFSETS, walkPoint, type Blocked } from "./route";
 
 /** The four verbs from design-notes 4.6. All four work. */
@@ -1639,6 +1639,33 @@ export function networkMarkers(s: DashboardState, world: World): NetworkMarker[]
     const station = world.targets.find((t) => t.kind === "power" && t.network === network);
     return station ? [{ network, col: station.col, row: station.row, down: isSuppressed(s, network) }] : [];
   });
+}
+
+/**
+ * Whether a held signal is still true on return to the dashboard (#126), so it is worth showing:
+ * the unit is still alerted, still silent, still out; the build is still under way; the comms
+ * centre still has the robot. A missile launched during the flight has landed, so INCOMING never is.
+ */
+export function stillTrue(signal: Signal, s: DashboardState): boolean {
+  const alive = (i: number) => !s.ruins.includes(i);
+  const any = (test: (i: number) => boolean) => signal.senders.some(test);
+  switch (signal.topic) {
+    case "intruder":
+      return s.commsWatch[signal.network] !== undefined;
+    case "contact":
+    case "assistance":
+      return any((i) => alive(i) && s.alerted.includes(i));
+    case "incoming":
+      return false;
+    case "silent":
+    case "overdue":
+      return any((i) => !alive(i));
+    case "construction":
+      return s.builds[signal.network] !== undefined;
+    case "deployed":
+    case "assessment":
+      return any((i) => alive(i) && s.bossesOut.includes(i));
+  }
 }
 
 /** Grid disable is ready once its cooldown has passed. */
