@@ -5,7 +5,7 @@ import { createDashboardState, energyMax, gridDisableReady, isSuppressed, missil
 import { createDefence, stepDefence } from "../src/defence";
 import { createInitialState, jamLevel } from "../src/flight";
 import type { Supply, Target } from "../src/local-map";
-import { UPGRADES, holds, upgradeOf, withUpgrades, type Upgrade } from "../src/upgrades";
+import { DECODER_PART, UPGRADES, holds, upgradeOf, withUpgrades, type Upgrade } from "../src/upgrades";
 
 // Upgrades (#135, design-notes 4.4): each part gives one upgrade, always the same one. Added
 // capacity arrives full; nothing else is restored.
@@ -27,8 +27,10 @@ function collect(part: number, supplies: Supply[] = [], over: Partial<DashboardS
 }
 
 describe("the set of upgrades", () => {
-  it("has one upgrade for every part, each different", () => {
-    expect(UPGRADES.length).toBe(config.localMap.partCount);
+  it("has one upgrade for every part but the last, the decoder, each different", () => {
+    expect(UPGRADES.length).toBe(config.localMap.partCount - 1);
+    expect(DECODER_PART).toBe(config.localMap.partCount - 1);
+    expect(upgradeOf(DECODER_PART)).toBeUndefined();
     expect(new Set(UPGRADES).size).toBe(UPGRADES.length);
   });
 

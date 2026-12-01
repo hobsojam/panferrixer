@@ -9,6 +9,9 @@ export const UPGRADES = ["armour", "energy", "rack", "turret", "countermeasures"
 
 export type Upgrade = (typeof UPGRADES)[number];
 
+/** The part after the upgrades: the signal decoder (#126), which reads the machines' messages. */
+export const DECODER_PART = UPGRADES.length;
+
 /** Short names for the name bar, where every upgrade is listed and the held ones lit. */
 export const UPGRADE_LABELS: Record<Upgrade, string> = {
   armour: "ARMOUR",
@@ -19,8 +22,10 @@ export const UPGRADE_LABELS: Record<Upgrade, string> = {
   grid: "GRID",
 };
 
-/** What the upgrade gives, shown as the part is collected. */
-export function upgradeDescription(upgrade: Upgrade, cfg: Config): string {
+/** What a part gives, shown as it is collected. */
+export function partDescription(part: number, cfg: Config): string {
+  const upgrade = upgradeOf(part);
+  if (upgrade === undefined) return "SIGNAL DECODER";
   const u = cfg.upgrades;
   switch (upgrade) {
     case "armour":
@@ -38,9 +43,14 @@ export function upgradeDescription(upgrade: Upgrade, cfg: Config): string {
   }
 }
 
-/** The upgrade a part gives. */
-export function upgradeOf(part: number): Upgrade {
+/** The upgrade a part gives; undefined for the decoder. */
+export function upgradeOf(part: number): Upgrade | undefined {
   return UPGRADES[part];
+}
+
+/** Whether the robot has the signal decoder (#126). */
+export function hasDecoder(parts: readonly number[]): boolean {
+  return parts.includes(DECODER_PART);
 }
 
 /** Whether the robot holds an upgrade: whether it has collected that upgrade's part. */
