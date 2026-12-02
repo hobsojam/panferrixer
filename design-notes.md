@@ -460,7 +460,7 @@ Author's idea: the player has a defensive gun (working name: CIWS, as on ships);
 **Open:**
 - Who built it? People, in a lost or secret programme (closest to the atomic-city idea); unknown builders (stranger, and the machines need not make human sense); or never answered. Lean: never fully answered, perhaps a hint when the last piece is recovered.
 - Who the player is, beyond "sent to investigate".
-- What the six pieces add up to in this setting, and what the ending is.
+- ~~What the pieces add up to, and what the ending is.~~ **Decided (author, #128):** the installation was a proving ground, and the robot (the PROTOTYPE of its name bar) was what it was testing. The parts complete it, and the assessor was its examiner. This says what the robot is, never who built the installation. See section 4.15, winning.
 
 **Alternatives considered:** a dead or unfinished mining colony (close to the setting of the 1985 game Tau Ceti; the premise is common ground and fine to reuse, but it leaves the weapons unexplained unless they are repurposed tools such as blasting drones); a colony security force; an openly military outpost.
 
@@ -501,6 +501,7 @@ Two machines of the installation's own, named by what they do (section 4.13). Th
 - **Listener:** wanders between neighbouring networks, pausing at each. A report anywhere, or a scan within 24 cells, sends it to search that spot. It fights if it sees the robot, and loses it beyond 12 cells. It jams.
 - **Assessor:** tours the neighbouring network it has gone longest without visiting. A report, or seeing the robot, alerts it for good: it pursues across networks at 1.4 cells a second, over passable ground only. Point defence, four volleys.
 - Both start in the two towns furthest from the start, keep their calm roaming out of the start town, die to one hit, and are never replaced. Instead of a magazine, each waits 20 seconds between attacks. Wrecks always hold some energy, armour and missiles (author), the assessor's most.
+- **Winning (decided, author; as built, #128):** destroying the assessor wins. The listener is optional. The ending follows the hit's result, once the player presses on: the last signal types out (ALL NETWORKS: ASSESSMENT COMPLETE), then PROTOTYPE ACCEPTED, THE INSTALLATION FALLS SILENT, and a summary of the run (game time, machines destroyed, missiles fired). After 7 seconds a press starts a new game, as after death; there is no carrying on in the won world. A miss, crash or shot-down missile does not win, and dying first, during the final flight or an attack, still loses. Placeholders in `config.victory`.
 
 ### 4.16 Game events, as built (#127)
 The rules record what happens as data (`src/events.ts`): enemy alerted, help called, under fire, enemy destroyed, replacement begun, robot reported, boss out, assessor reached a town. Nothing shows them yet except REPORTED BY COMMS; the signal decoder (#126) will.
@@ -537,7 +538,7 @@ A single playable page, no dashboard or map yet. Done when all of this works:
 7. Missile defence: starts automatically (section 2.9a); controls, enemy-dependent length (about 10 seconds for a standard enemy, never over about a minute) and the no-interrupt-during-flight rule are settled (section 3). Still open: how many missiles per attack, and whether the shield window and cooldowns keep running during an engagement.
 8. Margin for error around mountains, and the length of a full playthrough.
 9. Altitude bands: yes or no? Distance indicator: yes or no? (Both decided by feel-testing.)
-10. Setting: concept chosen (section 4.13); still open are who built the installation, who the player is, what the pieces add up to, and the title and visual identity. (Engine and language are settled: section 4.12.)
+10. Setting: concept chosen (section 4.13); the ending is decided (#128); still open are who built the installation, who the player is, and the title and visual identity. (Engine and language are settled: section 4.12.)
 11. Power station drops: stays indestructible with energy from haulers, or changes?
 12. **Damage model** (partly decided): zero shields is death (author). Shields are shown as armour plates alongside battery cells for energy (agreed, section 4.6). Still open: how much damage each enemy's missile does, how repair works (armour from mines, restoration on upgrade), and whether damage degrades systems or only counts down. What death costs is settled (section 3, item 19). The original manual says a missile that strikes "damages or destroys" the robot, and saving was not possible while the robot felt threatened.
 

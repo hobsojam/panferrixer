@@ -26,7 +26,7 @@ function run(s: AppState, seconds: number, input: AppInput = idle): AppState {
 }
 
 function energyOf(s: AppState): number {
-  if (s.screen === "destroyed") throw new Error("expected a live screen");
+  if (s.screen === "destroyed" || s.screen === "won") throw new Error("expected a live screen");
   return s.dashboard.energyCells;
 }
 

@@ -41,8 +41,19 @@ import type { FlightState } from "./types";
  * broke during an attack, or the batteries ran flat. A power-down keeps the screen the robot
  * was on (`from`), frozen, so it can flicker and fade. Death leads only to a fresh game; there
  * are no saves yet.
+ * `won` is the ending (#128): the assessor destroyed. It leads only to a fresh game, too.
  */
-export type AppState = LiveState | { screen: "destroyed"; cause: DeathCause; elapsed: number; seed: number; from: LiveState | null };
+export type AppState =
+  | LiveState
+  | { screen: "destroyed"; cause: DeathCause; elapsed: number; seed: number; from: LiveState | null }
+  | { screen: "won"; elapsed: number; summary: RunSummary };
+
+/** The run, as the ending shows it (#128). */
+export interface RunSummary {
+  seconds: number; // game time: the clock stops while a chooser is open
+  machinesDestroyed: number;
+  missilesFired: number;
+}
 
 /** Every screen on which the robot is still running. */
 export type LiveState =
@@ -108,6 +119,10 @@ function rangeTo(dashboard: DashboardState, index: number, world: World): number
   return Math.hypot(p.x - dashboard.pos.x, p.y - dashboard.pos.y);
 }
 
+function summaryOf(s: DashboardState): RunSummary {
+  return { seconds: s.time, machinesDestroyed: s.stats.machinesDestroyed, missilesFired: s.stats.missilesFired };
+}
+
 /**
  * Back on the dashboard after a flight or an attack: the decoder's signals were held while it
  * lasted, and now it shows at most the most important one still true (#126).
@@ -134,8 +149,14 @@ export function updateApp(
     if (elapsed >= restartAfter(state.cause, cfg) && input.actions.includes("activate")) return createAppState(cfg);
     return { ...state, elapsed };
   }
+  if (state.screen === "won") {
+    // The ending plays out; after that a press starts a new game. There is nothing left to do in this one.
+    const elapsed = state.elapsed + dt;
+    if (elapsed >= cfg.victory.restartAfterSeconds && input.actions.includes("activate")) return createAppState(cfg);
+    return { ...state, elapsed };
+  }
   const next = updateLive(state, input, dt, cfg, newSeed);
-  if (next.screen !== "destroyed" && isOutOfEnergy(next.dashboard)) {
+  if (next.screen !== "destroyed" && next.screen !== "won" && isOutOfEnergy(next.dashboard)) {
     return { screen: "destroyed", cause: "energy", elapsed: 0, seed: newSeed(), from: next };
   }
   return next;
@@ -222,6 +243,8 @@ function updateLive(state: LiveState, input: AppInput, dt: number, base: Config,
     // A missile that destroyed an unshielded building or hunter leaves a ruin, and any drop under it can now be found.
     // A deflected missile and a power station hit leave nothing behind.
     const destroyed = state.flight.phase === "hit" && !state.shielded && state.target.kind !== "power";
+    // Destroying the assessor wins the game (#128). The listener is optional.
+    if (destroyed && state.target.kind === "assessor") return { screen: "won", elapsed: 0, summary: summaryOf(back) };
     const ruined = destroyed ? markRuin(back, state.targetIndex) : back;
     // A defender woken by this missile starts its wait before attacking only now (design-notes 4.4).
     return { screen: "dashboard", dashboard: backFrom(startHeldWaits(ruined, world), world, cfg) };

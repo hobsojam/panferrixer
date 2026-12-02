@@ -267,6 +267,8 @@ describe("boss combat", () => {
     expect(launched.flight.defended).toBe(boss === ASSESSOR);
     expect(launched.flight.jams.length > 0).toBe(boss === LISTENER);
     const back = updateApp({ ...launched, flight: { ...launched.flight, phase: "hit" } }, input, DT, config, () => 1);
+    // Destroying the assessor ends the game (#128); the listener's wreck stays on the map.
+    if (boss === ASSESSOR) return expect(back.screen).toBe("won");
     if (back.screen !== "dashboard") throw new Error("not back at the dashboard");
     expect(back.dashboard.ruins).toContain(boss);
   });

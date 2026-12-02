@@ -16,9 +16,9 @@ export function mapOf(rows: string[]): LocalMap {
   return { cols: tiers[0].length, rows: tiers.length, tiers };
 }
 
-/** The dashboard behind any screen but death, which has none: a test that reaches death fails here. */
+/** The dashboard behind any screen but death and the ending, which have none: a test that reaches either fails here. */
 export function dashboardOf(s: AppState): DashboardState {
-  if (s.screen === "destroyed") throw new Error("expected a screen with a dashboard, got destroyed");
+  if (s.screen === "destroyed" || s.screen === "won") throw new Error(`expected a screen with a dashboard, got ${s.screen}`);
   return s.dashboard;
 }
 
