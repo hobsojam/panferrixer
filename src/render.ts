@@ -1,7 +1,7 @@
 import type { Config } from "./config";
-import { ART, fittingStrokes, hasArt, strokeArt, type Fittings } from "./building-art";
+import { ART, accentSplit, hasArt, strokeArt } from "./building-art";
 import { drawDust, drawExplosion } from "./explosion";
-import type { TargetKind } from "./local-map";
+import type { Look } from "./hardened";
 import { jamLevel } from "./flight";
 import { terminalStart } from "./terrain";
 import type { FlightState } from "./types";
@@ -14,9 +14,8 @@ export function render(
   ctx: CanvasRenderingContext2D,
   state: FlightState,
   cfg: Config,
-  targetKind: TargetKind | null = null,
-  shielded: boolean = false,
-  fittings: Fittings = {}
+  targetKind: Look | null = null,
+  shielded: boolean = false
 ): void {
   const { width: w, height: h } = cfg.canvas;
   const horizonY = h * 0.55;
@@ -42,7 +41,7 @@ export function render(
   }
 
   if (state.phase === "terminal" || state.phase === "hit" || state.phase === "shotDown") {
-    drawTarget(ctx, state, cfg, horizonY, targetKind, shielded, fittings);
+    drawTarget(ctx, state, cfg, horizonY, targetKind, shielded);
   }
 
   if (state.phase === "terminal") {
@@ -194,9 +193,8 @@ function drawTarget(
   state: FlightState,
   cfg: Config,
   horizonY: number,
-  kind: TargetKind | null,
-  shielded: boolean,
-  fittings: Fittings
+  kind: Look | null,
+  shielded: boolean
 ): void {
   const { centerX, centerY, size } = targetAnchor(state, cfg, horizonY);
   // A deflected hit leaves the building standing, so only an unshielded hit makes it collapse.
@@ -214,9 +212,10 @@ function drawTarget(
     const shake = hit === null || hit > 0.3 ? 0 : Math.sin(hit * 80) * size * 0.02;
     ctx.save();
     ctx.globalAlpha = fade;
-    strokeArt(ctx, ART[kind].full, centerX + shake, horizonY, size / 2, cfg.colors.target, 2, 8);
-    // A hardened enemy's turret and mast (#112), in the tracer colour so they stand out.
-    strokeArt(ctx, fittingStrokes(ART[kind].full, fittings), centerX + shake, horizonY, size / 2, cfg.colors.tracer, 2, 8);
+    // A hardened enemy's weapons (#112, #115) are in the tracer colour, so they stand out.
+    const { body, accent } = accentSplit(ART[kind]);
+    strokeArt(ctx, body, centerX + shake, horizonY, size / 2, cfg.colors.target, 2, 8);
+    strokeArt(ctx, accent, centerX + shake, horizonY, size / 2, cfg.colors.tracer, 2, 8);
     ctx.restore();
     return;
   }

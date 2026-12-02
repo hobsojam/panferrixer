@@ -15,7 +15,7 @@ const enemy = (kind: Target["kind"], network: number): Target => ({ col: 0, row:
 
 // Networks 0 and 1 are neighbours; 2 is out of range of 0.
 const world: SignalWorld = {
-  targets: [enemy("hunter", 0), enemy("patroller", 0), enemy("patroller", 0), enemy("hauler", 1), enemy("hunter", 2), enemy("assessor", 2), enemy("listener", 2), enemy("defender", 1)],
+  targets: [enemy("hunter", 0), enemy("patroller", 0), enemy("patroller", 0), enemy("hauler", 1), enemy("hunter", 2), enemy("assessor", 2), enemy("listener", 2), enemy("defender", 1), { ...enemy("hunter", 0), defences: { jammer: true } }, { ...enemy("hunter", 0), defences: { jammer: true } }, { ...enemy("defender", 1), defences: { pointDefence: true, jammer: true } }],
   neighbours: [[1], [0, 2], [1]],
 };
 const HUNTER = 0;
@@ -26,6 +26,9 @@ const FAR_HUNTER = 4;
 const ASSESSOR = 5;
 const LISTENER = 6;
 const DEFENDER = 7;
+const BLINDER_1 = 8;
+const BLINDER_2 = 9;
+const BASTION = 10;
 
 /** Events recorded in order; each is `[time, event, network]`. */
 function logOf(...events: [number, GameEventBody, number][]): EventLog {
@@ -46,6 +49,14 @@ describe("naming", () => {
     expect(unitName(PATROL_2, world)).toBe("PATROL 2");
     expect(unitName(FAR_HUNTER, world)).toBe("HUNTER 1");
     expect(unitName(DEFENDER, world)).toBe("DEFENDER 1");
+  });
+
+  it("names a hardened enemy by its own name, numbered among its own (#115)", () => {
+    expect(unitName(BLINDER_1, world)).toBe("BLINDER 1");
+    expect(unitName(BLINDER_2, world)).toBe("BLINDER 2");
+    expect(unitName(BASTION, world)).toBe("BASTION 1");
+    // The plain hunter in the same network is still HUNTER 1: blinders do not count among hunters.
+    expect(unitName(HUNTER, world)).toBe("HUNTER 1");
   });
 
   it("names a boss with no number", () => {

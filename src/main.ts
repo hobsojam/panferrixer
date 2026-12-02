@@ -5,6 +5,7 @@ import { worldFor, type Action } from "./dashboard";
 import { renderDashboard } from "./dashboard-render";
 import { combineAim, mouseAim } from "./defence";
 import { renderDefence } from "./defence-render";
+import { LABELS, lookOf } from "./hardened";
 import { renderDestroyed, renderPowerDown } from "./destroyed-render";
 import { InputController } from "./input";
 import { createInputGate, gateInput } from "./input-gate";
@@ -33,8 +34,8 @@ canvas.addEventListener("click", () => {
 
 /** The name shown over an attack: the attacking enemy's kind. */
 function attackerName(index: number): string {
-  const kind = worldFor(config).targets[index]?.kind;
-  return kind === "defender" ? "DEFENDER" : kind === "patroller" ? "PATROLLER" : "HUNTER";
+  const target = worldFor(config).targets[index];
+  return target ? LABELS[lookOf(target)] : "HUNTER";
 }
 
 const fixedDt = config.simulation.fixedDtSeconds;
@@ -93,7 +94,7 @@ function renderLive(s: LiveState): void {
   } else if (s.screen === "defence") {
     renderDefence(ctx!, s.defence, shieldsDuringAttack(s.dashboard, s.defence, cfg), cfg, input.isPointerLocked(), attackerName(s.attacker));
   } else {
-    render(ctx!, s.flight, cfg, s.target.kind, s.shielded, s.target.defences);
+    render(ctx!, s.flight, cfg, lookOf(s.target), s.shielded);
   }
 }
 

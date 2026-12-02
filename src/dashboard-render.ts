@@ -1,11 +1,11 @@
 import { latestEvent } from "./events";
 import { cracksOn, plateToMend, standing } from "./armour";
-import { ART, fittingStrokes, hasArt, strokeArt } from "./building-art";
+import { ART, hasArt, strokeArt } from "./building-art";
+import { LABELS, lookOf } from "./hardened";
 import type { Config } from "./config";
 import { AVAILABLE_VERBS, VERB_GRID, blipStrength, buildingCells, energyMax, gridDisableReady, isHidden, isInsideBuilding, isLow, isPaused, isResting, isSuppressed, missileRack, networkMarkers, positionOf, ringReach, routeTo, selectedVerb, worldFor, type DashboardState, type World, type Verb } from "./dashboard";
 import { UPGRADES, UPGRADE_LABELS, hasDecoder, holds, partDescription } from "./upgrades";
 import { lineView, type Signal } from "./signals";
-import type { Target } from "./local-map";
 import { drawCracks, tracePlate } from "./plates";
 import { drawGlow } from "./render";
 import { cellKey } from "./route";
@@ -22,19 +22,6 @@ const PART_MESSAGE_SECONDS = 4;
 
 /** How long the map shows that a comms centre has reported the robot. */
 const REPORT_WARNING_SECONDS = 4;
-
-const TARGET_LABELS: Record<Target["kind"], string> = {
-  power: "POWER",
-  hunter: "HUNTER",
-  defender: "DEFENDER",
-  patroller: "PATROLLER",
-  hauler: "HAULER",
-  listener: "LISTENER",
-  assessor: "ASSESSOR",
-  mine: "MINE",
-  commsCentre: "COMMS CENTRE",
-  dome: "DOME",
-};
 
 /** Pure drawing: reads state and config, never mutates either. */
 export function renderDashboard(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config, soundOn: boolean = true): void {
@@ -312,7 +299,7 @@ function drawTargetingReadout(ctx: CanvasRenderingContext2D, state: DashboardSta
 
   drawText(ctx, "TARGETING", x + 14, PANEL_TOP + 158, 12, c.text, 0.7, "monospace", "left");
   if (target) {
-    drawText(ctx, TARGET_LABELS[target.kind], x + 14, PANEL_TOP + 180, 18, c.panelSelected, 1, "monospace", "left");
+    drawText(ctx, LABELS[lookOf(target)], x + 14, PANEL_TOP + 180, 18, c.panelSelected, 1, "monospace", "left");
     drawText(ctx, "IN RANGE", x + 14, PANEL_TOP + 204, 13, c.energy, 1, "monospace", "left");
     // What the target will do to the missile (#112).
     const warns = [target.defences?.pointDefence ? "GUNS" : null, target.defences?.jammer ? "JAMS" : null].filter(Boolean).join(" ");
@@ -394,15 +381,14 @@ function drawLocalMap(
       return;
     }
     const inRange = targeting && state.target === index;
-    // A hardened enemy is drawn in the warning colour (#112): its fittings are too small to read alone.
-    const color = inRange ? c.panelSelected : t.defences ? c.tracer : c.text;
+    // A hardened enemy has its own silhouette (#115), so it is drawn like any other.
+    const color = inRange ? c.panelSelected : c.text;
     const iconWidth = cfg.dashboard.targetIconWidth;
     // An enemy passing through a building is drawn faint, so it reads as inside, not a glitch.
     ctx.globalAlpha = isInsideBuilding(state, index, world) ? 0.3 : targeting && !inRange ? 0.6 : 1;
-    if (hasArt(t.kind)) {
-      strokeArt(ctx, ART[t.kind].simple, tx, ty + iconWidth / 4, iconWidth / 2, color, 1.2, inRange ? 6 : 0);
-      // A hardened enemy shows its turret or mast (#112), so a defended region is seen before it is entered.
-      if (t.defences) strokeArt(ctx, fittingStrokes(ART[t.kind].simple, t.defences), tx, ty + iconWidth / 4, iconWidth / 2, color, 1.2, 0);
+    const look = lookOf(t);
+    if (hasArt(look)) {
+      strokeArt(ctx, ART[look].simple, tx, ty + iconWidth / 4, iconWidth / 2, color, 1.2, inRange ? 6 : 0);
     } else {
       drawPlaceholderMarker(ctx, tx, ty, color, inRange);
     }

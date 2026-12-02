@@ -1,5 +1,6 @@
 import type { Config } from "./config";
 import { eventsSince, type EventLog, type GameEvent } from "./events";
+import { lookOf, type Look } from "./hardened";
 import type { Target } from "./local-map";
 
 /**
@@ -51,24 +52,29 @@ export interface SignalWorld {
   neighbours: readonly (readonly number[])[];
 }
 
-const UNIT_WORDS: Partial<Record<Target["kind"], string>> = {
+const UNIT_WORDS: Partial<Record<Look, string>> = {
   hunter: "HUNTER",
   defender: "DEFENDER",
   patroller: "PATROL",
   hauler: "HAULER",
   listener: "LISTENER",
   assessor: "ASSESSOR",
+  blinder: "BLINDER",
+  warden: "WARDEN",
+  bastion: "BASTION",
 };
 
 /**
  * How a signal names an enemy: its kind and its number among its kind in its home network,
- * counting from 1 (decided, author). A boss is one of a kind, so it has no number.
+ * counting from 1 (decided, author). A hardened enemy goes by its own name and is numbered among
+ * its own (#115). A boss is one of a kind, so it has no number.
  */
 export function unitName(index: number, world: SignalWorld): string {
   const t = world.targets[index];
-  const word = UNIT_WORDS[t.kind] ?? "UNIT";
+  const look = lookOf(t);
+  const word = UNIT_WORDS[look] ?? "UNIT";
   if (t.kind === "listener" || t.kind === "assessor") return word;
-  const number = world.targets.filter((o, i) => i <= index && o.kind === t.kind && o.network === t.network).length;
+  const number = world.targets.filter((o, i) => i <= index && lookOf(o) === look && o.network === t.network).length;
   return `${word} ${number}`;
 }
 

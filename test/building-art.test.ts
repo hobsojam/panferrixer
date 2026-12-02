@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ART, ENEMY_ROLES, hasArt, type EnemyRole } from "../src/building-art";
+import type { Variant } from "../src/hardened";
 import type { TargetKind } from "../src/local-map";
 
 const BUILDINGS: TargetKind[] = ["power", "mine", "commsCentre", "dome"];
-const EVERYTHING: (TargetKind | EnemyRole)[] = [...BUILDINGS, ...ENEMY_ROLES];
+const VARIANTS: Variant[] = ["blinder", "warden", "bastion"]; // hardened enemies (#115)
+const EVERYTHING: (TargetKind | EnemyRole | Variant)[] = [...BUILDINGS, ...ENEMY_ROLES, ...VARIANTS];
 
 /** True if any stroke of `strokes` is the wide base line every building stands on. */
 function hasBaseLine(strokes: Record<string, readonly (readonly [number, number])[]>): boolean {
@@ -51,7 +53,7 @@ describe("line art", () => {
   });
 
   it("stands every enemy on its own legs, wheels or tracks, not a building's base line", () => {
-    for (const role of ENEMY_ROLES) {
+    for (const role of [...ENEMY_ROLES, ...VARIANTS]) {
       expect(hasBaseLine(ART[role].full), role).toBe(false);
       expect(hasBaseLine(ART[role].simple), role).toBe(false);
       // Something touches the ground.
