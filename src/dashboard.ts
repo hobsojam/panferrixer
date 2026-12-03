@@ -140,6 +140,7 @@ export interface DashboardState {
   lastPart: { part: number; at: number } | null; // the part most recently collected, and when: shown for a moment
   decoder: DecoderState; // the signal decoder's line and what waits for it (#126, signals.ts)
   missiles: number; // in the rack; one is used by every launch
+  stats: RunStats; // for the summary at the end (#128)
   scan: ScanResult | null; // the last scan, shown until the next one
   // Network power: for each network (town index), the dashboard time at which its shields come back.
   // A network is suppressed while its time is ahead of the clock.
@@ -350,6 +351,12 @@ export function worldFor(cfg: Config): World {
   return cachedWorld;
 }
 
+/** What the run's summary counts (#128): every missile launched, every machine destroyed. */
+export interface RunStats {
+  missilesFired: number;
+  machinesDestroyed: number;
+}
+
 export function createDashboardState(cfg: Config): DashboardState {
   const start = startPosition(worldFor(cfg), cfg);
   return {
@@ -373,6 +380,7 @@ export function createDashboardState(cfg: Config): DashboardState {
     parts: [],
     lastPart: null,
     decoder: QUIET_DECODER,
+    stats: { missilesFired: 0, machinesDestroyed: 0 },
     scan: null,
     suppressedUntil: {},
     gridReadyAt: 0,
@@ -1682,7 +1690,8 @@ export function markRuin(state: DashboardState, index: number): DashboardState {
 /** A missile has hit an enemy: it is a wreck where it stands, and its destruction is recorded (#127). */
 export function destroyEnemy(s: DashboardState, index: number, world: World): DashboardState {
   if (s.ruins.includes(index)) return s;
-  return emitEnemy(markRuin(s, index), { kind: "enemyDestroyed", enemy: index }, world);
+  const counted = { ...s, stats: { ...s.stats, machinesDestroyed: s.stats.machinesDestroyed + 1 } };
+  return emitEnemy(markRuin(counted, index), { kind: "enemyDestroyed", enemy: index }, world);
 }
 
 export function selectedVerb(state: DashboardState): Verb {
@@ -1728,7 +1737,7 @@ export function stepDashboard(state: DashboardState, actions: readonly Action[],
       } else if (s.target !== null && s.missiles > 0) {
         // Every launch uses a missile from the rack, whatever the flight's outcome.
         fire = world.targets[s.target];
-        s = { ...s, missiles: s.missiles - 1 };
+        s = { ...s, missiles: s.missiles - 1, stats: { ...s.stats, missilesFired: s.stats.missilesFired + 1 } };
         if (isEnemyKind(fire.kind)) s = emitEnemy(s, { kind: "underFire", enemy: s.target! }, world);
       }
     } else {

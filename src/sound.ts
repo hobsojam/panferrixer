@@ -30,6 +30,7 @@ export type SoundEvent =
   | "missileHit"
   | "missileLaunch"
   | "destroyed"
+  | "won"
   | "powerDown"
   | "signal";
 
@@ -44,6 +45,7 @@ export function eventsBetween(prev: AppState, next: AppState, cfg: Config): Soun
   if (prev.screen === "dashboard" && next.screen === "defence") return ["incoming"];
   if (prev.screen === "defence" && next.screen === "defence") return defenceEvents(prev.defence, next.defence);
   if (prev.screen !== "destroyed" && next.screen === "destroyed") return [next.cause === "energy" ? "powerDown" : "destroyed"];
+  if (prev.screen !== "won" && next.screen === "won") return ["won"];
   return [];
 }
 
@@ -276,6 +278,13 @@ const PLAY: Record<SoundEvent, Player> = {
     noise(c, t, 2.2, 0.9, "lowpass", 800, 40);
     tone(c, t, 120, 1.6, "sine", 0.9, 20);
     noise(c, t + 0.35, 1.2, 0.6, "lowpass", 600, 50);
+  },
+  // The ending (#128): a slow, quiet rise of three tones over a low hum that settles, as the installation goes still.
+  won: (c, t) => {
+    tone(c, t, 110, 3.5, "sine", 0.25, 55);
+    tone(c, t + 0.8, 440, 1.2, "sine", 0.12);
+    tone(c, t + 1.6, 554, 1.2, "sine", 0.12);
+    tone(c, t + 2.4, 659, 2.2, "sine", 0.14);
   },
   // Flat batteries: a hum that sags in pitch and stutters out, with a last electrical crackle.
   powerDown: (c, t) => {

@@ -111,6 +111,11 @@ export const config = {
     powerDownSeconds: 2.5, // flat batteries: the screen flickers, then fades to black over this long
   },
 
+  // The ending (#128): destroying the assessor wins. Placeholders.
+  victory: {
+    restartAfterSeconds: 7, // the ending plays this long before a press can start a new game
+  },
+
   // The energy economy (#15). Placeholders, tuned by playtest. Energy is a slow clock that keeps
   // the robot moving; drops in ruins refill it. Scanning, missiles and grid disable cost nothing.
   energy: {

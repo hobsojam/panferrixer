@@ -7,6 +7,7 @@ import { combineAim, mouseAim } from "./defence";
 import { renderDefence } from "./defence-render";
 import { LABELS, lookOf } from "./hardened";
 import { renderDestroyed, renderPowerDown } from "./destroyed-render";
+import { renderWon } from "./won-render";
 import { InputController } from "./input";
 import { createInputGate, gateInput } from "./input-gate";
 import { render } from "./render";
@@ -70,7 +71,9 @@ function frame(now: number): void {
   // The pointer is only captured during an attack: hand it back when the attack ends.
   if (state.screen !== "defence") input.releasePointer();
 
-  if (state.screen !== "destroyed") {
+  if (state.screen === "won") {
+    renderWon(ctx!, state.elapsed, state.summary, config);
+  } else if (state.screen !== "destroyed") {
     renderLive(state);
   } else if (state.cause === "energy" && state.from) {
     // A power-down keeps the screen the robot was on, frozen, and switches it off.
@@ -84,7 +87,7 @@ function frame(now: number): void {
 
 /** The config with the robot's turret and countermeasures upgrades (#135), as the update uses it. */
 function fitted(s: AppState): typeof config {
-  return s.screen === "destroyed" ? config : withUpgrades(config, s.dashboard.parts);
+  return s.screen === "destroyed" || s.screen === "won" ? config : withUpgrades(config, s.dashboard.parts);
 }
 
 function renderLive(s: LiveState): void {
