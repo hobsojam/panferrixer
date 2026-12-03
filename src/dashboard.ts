@@ -1,6 +1,7 @@
 import type { Config } from "./config";
 import { generateWorld, HAULER_PICKUPS, inTown, isArmedHelper, isBossKind, isEnemyKind, townCentres, walkedCells, type LocalMap, type Supply, type Target, type TargetKind, type Town } from "./local-map";
 import { createRng } from "./rng";
+import type { SaveKind } from "./save";
 import { EMPTY_LOG, record, type EventLog, type GameEventBody } from "./events";
 import { allWhole, fullPlates, mendWeakest, plateToMend } from "./armour";
 import { canWalk, reachableGoal, stepToward } from "./enemy-move";
@@ -11,7 +12,7 @@ import { cellKey, findRoute, findRouteToAny, isPassable, OFFSETS, walkPoint, typ
 /** The four verbs from design-notes 4.6. All four work. */
 export type Verb = "move" | "scan" | "missile" | "gridDisable";
 
-export type Action = "up" | "down" | "left" | "right" | "activate" | "cancel";
+export type Action = "up" | "down" | "left" | "right" | "activate" | "cancel" | "save";
 
 /** The verbs as laid out on screen: a 2x2 grid. */
 export const VERB_GRID: readonly (readonly Verb[])[] = [
@@ -141,6 +142,10 @@ export interface DashboardState {
   decoder: DecoderState; // the signal decoder's line and what waits for it (#126, signals.ts)
   missiles: number; // in the rack; one is used by every launch
   stats: RunStats; // for the summary at the end (#128)
+  // Saving (#136, save.ts). A part collected waits here to be autosaved until the robot is not threatened.
+  autosaveDue: boolean;
+  lastSave: { kind: SaveKind; at: number } | null; // the latest save asked for; a new one is written to storage
+  saveNotice: { text: string; at: number } | null; // SAVED, AUTOSAVED or why a save was refused, shown for a moment
   scan: ScanResult | null; // the last scan, shown until the next one
   // Network power: for each network (town index), the dashboard time at which its shields come back.
   // A network is suppressed while its time is ahead of the clock.
@@ -381,6 +386,9 @@ export function createDashboardState(cfg: Config): DashboardState {
     lastPart: null,
     decoder: QUIET_DECODER,
     stats: { missilesFired: 0, machinesDestroyed: 0 },
+    autosaveDue: false,
+    lastSave: null,
+    saveNotice: null,
     scan: null,
     suppressedUntil: {},
     gridReadyAt: 0,
@@ -1845,6 +1853,26 @@ export function isThreatened(s: DashboardState, world: World): boolean {
 }
 
 /**
+ * Saving on the dashboard (#136). S saves to the manual slot unless the robot is threatened (the
+ * same test that stops resting, so the two never disagree); a refusal says why. A part collected
+ * autosaves as soon as the robot is not threatened, so a save never starts in danger. A save is
+ * only asked for here: main.ts writes it to storage when `lastSave` changes.
+ */
+export function stepSaves(s: DashboardState, actions: readonly Action[], world: World): DashboardState {
+  const threatened = isThreatened(s, world);
+  let next = s;
+  if (actions.includes("save")) {
+    next = threatened
+      ? { ...next, saveNotice: { text: "SAVE REFUSED: THREATENED", at: s.time } }
+      : { ...next, lastSave: { kind: "manual", at: s.time }, saveNotice: { text: "SAVED", at: s.time } };
+  }
+  if (next.autosaveDue && !threatened) {
+    next = { ...next, autosaveDue: false, lastSave: { kind: "auto", at: s.time }, saveNotice: { text: "AUTOSAVED", at: s.time } };
+  }
+  return next;
+}
+
+/**
  * Resting (design-notes 4.9): standing still, time running, not threatened, with a cracked
  * plate to mend and energy above the low-power line. No new icon: stopping is resting.
  */
@@ -1948,7 +1976,8 @@ function gridDisableCooldownSeconds(s: DashboardState, world: World): number {
  * order; new cells and rack slots come charged and loaded. Nothing else is restored.
  */
 function collectPart(s: DashboardState, part: number, world: World): DashboardState {
-  const next: DashboardState = { ...s, parts: [...s.parts, part], lastPart: { part, at: s.time } };
+  // Collecting a part autosaves (#136), once the robot is not threatened.
+  const next: DashboardState = { ...s, parts: [...s.parts, part], lastPart: { part, at: s.time }, autosaveDue: true };
   const u = world.upgrades;
   switch (upgradeOf(part)) {
     case "armour": {

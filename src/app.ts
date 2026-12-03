@@ -10,6 +10,7 @@ import {
   isShielded,
   leaveTargeting,
   stillTrue,
+  stepSaves,
   destroyEnemy,
   markRuin,
   moveHunters,
@@ -28,6 +29,7 @@ import {
 import { hitPlate, plateFacing, standing } from "./armour";
 import { hasDecoder, withUpgrades } from "./upgrades";
 import { catchUp, stepDecoder } from "./signals";
+import { NO_SAVES, menuOptions, stepMenu, type SaveSlots } from "./save";
 import { createDefence, fanHalfArc, hitBearings, stepDefence, summaryOver, type Aim, type DefenceState } from "./defence";
 import { createInitialState, flightSecondsFor, updateFlight } from "./flight";
 import { isEnemyKind, routeRuggedness, type Target } from "./local-map";
@@ -39,14 +41,17 @@ import type { FlightState } from "./types";
  * `shielded` is decided at launch: it is the state of the network's shields when the missile was fired.
  * `destroyed` is death (design-notes 3, items 17 and 18), with its cause: the last shield plate
  * broke during an attack, or the batteries ran flat. A power-down keeps the screen the robot
- * was on (`from`), frozen, so it can flicker and fade. Death leads only to a fresh game; there
- * are no saves yet.
+ * was on (`from`), frozen, so it can flicker and fade. After death the chooser offers the saves
+ * (#136) or a fresh game.
  * `won` is the ending (#128): the assessor destroyed. It leads only to a fresh game, too.
+ * `title` is shown on opening the page when there are saves (#136): continue or start afresh.
+ * After death, the same chooser offers the saves (`choice` is the line chosen; unset, the default).
  */
 export type AppState =
   | LiveState
-  | { screen: "destroyed"; cause: DeathCause; elapsed: number; seed: number; from: LiveState | null }
-  | { screen: "won"; elapsed: number; summary: RunSummary };
+  | { screen: "destroyed"; cause: DeathCause; elapsed: number; seed: number; from: LiveState | null; choice?: number }
+  | { screen: "won"; elapsed: number; summary: RunSummary }
+  | { screen: "title"; choice?: number };
 
 /** The run, as the ending shows it (#128). */
 export interface RunSummary {
@@ -60,6 +65,11 @@ export type LiveState =
   | { screen: "dashboard"; dashboard: DashboardState }
   | { screen: "flight"; dashboard: DashboardState; flight: FlightState; target: Target; targetIndex: number; shielded: boolean }
   | { screen: "defence"; dashboard: DashboardState; defence: DefenceState; attacker: number };
+
+/** Whether the robot is running: a screen with a dashboard behind it. */
+export function isLive(s: AppState): s is LiveState {
+  return s.screen === "dashboard" || s.screen === "flight" || s.screen === "defence";
+}
 
 /** Why the robot stopped: shields gone, or energy gone. */
 export type DeathCause = "shields" | "energy";
@@ -119,6 +129,18 @@ function rangeTo(dashboard: DashboardState, index: number, world: World): number
   return Math.hypot(p.x - dashboard.pos.x, p.y - dashboard.pos.y);
 }
 
+/** The chooser on the title and death screens (#136): load the chosen save, or start a new game. */
+function choose<S extends Extract<AppState, { choice?: number }>>(state: S, held: S, input: AppInput, saves: SaveSlots, cfg: Config): AppState {
+  const options = menuOptions(saves);
+  const { choice, picked } = stepMenu(state.choice, input.actions, options);
+  if (picked?.kind === "load") {
+    const dashboard = picked.save.dashboard;
+    return { screen: "dashboard", dashboard: { ...dashboard, saveNotice: { text: picked.save.kind === "auto" ? "AUTOSAVE LOADED" : "SAVE LOADED", at: dashboard.time } } };
+  }
+  if (picked?.kind === "new") return createAppState(cfg);
+  return { ...held, choice };
+}
+
 function summaryOf(s: DashboardState): RunSummary {
   return { seconds: s.time, machinesDestroyed: s.stats.machinesDestroyed, missilesFired: s.stats.missilesFired };
 }
@@ -141,14 +163,16 @@ export function updateApp(
   input: AppInput,
   dt: number,
   cfg: Config,
-  newSeed: () => number
+  newSeed: () => number,
+  saves: SaveSlots = NO_SAVES
 ): AppState {
   if (state.screen === "destroyed") {
-    // The wreck shows for a moment; after that a press starts a new game from the beginning.
+    // The wreck shows for a moment; after that the chooser offers the saves, or a new game (#136).
     const elapsed = state.elapsed + dt;
-    if (elapsed >= restartAfter(state.cause, cfg) && input.actions.includes("activate")) return createAppState(cfg);
-    return { ...state, elapsed };
+    if (elapsed < restartAfter(state.cause, cfg)) return { ...state, elapsed };
+    return choose(state, { ...state, elapsed }, input, saves, cfg);
   }
+  if (state.screen === "title") return choose(state, state, input, saves, cfg);
   if (state.screen === "won") {
     // The ending plays out; after that a press starts a new game. There is nothing left to do in this one.
     const elapsed = state.elapsed + dt;
@@ -156,7 +180,7 @@ export function updateApp(
     return { ...state, elapsed };
   }
   const next = updateLive(state, input, dt, cfg, newSeed);
-  if (next.screen !== "destroyed" && next.screen !== "won" && isOutOfEnergy(next.dashboard)) {
+  if (isLive(next) && isOutOfEnergy(next.dashboard)) {
     return { screen: "destroyed", cause: "energy", elapsed: 0, seed: newSeed(), from: next };
   }
   return next;
@@ -168,7 +192,8 @@ function updateLive(state: LiveState, input: AppInput, dt: number, base: Config,
   const world = worldFor(cfg);
 
   if (state.screen === "dashboard") {
-    const step = stepDashboard(state.dashboard, input.actions, dt, world);
+    // Saving is not a dashboard control: it is handled after the step (stepSaves).
+    const step = stepDashboard(state.dashboard, input.actions.filter((a) => a !== "save"), dt, world);
     // Hunters move in real time, on every screen, so they keep coming during a flight or an
     // attack. While a chooser is open time stops (design-notes 4.10): they hold still, and
     // nobody attacks.
@@ -203,7 +228,7 @@ function updateLive(state: LiveState, input: AppInput, dt: number, base: Config,
         shielded: isShielded(dashboard, step.fire),
       };
     }
-    if (paused) return { screen: "dashboard", dashboard };
+    if (paused) return { screen: "dashboard", dashboard: stepSaves(dashboard, input.actions, world) };
     // An alerted hunter that is close enough, and ready, opens fire, unless the breather after
     // the last attack is still running. A nearer hunter's missiles arrive sooner. There is no
     // breather after the player's own flight: fights alternate turns.
@@ -214,7 +239,7 @@ function updateLive(state: LiveState, input: AppInput, dt: number, base: Config,
       const defence = createDefence(newSeed(), cfg, rangeTo(dashboard, hunter, world), volleys);
       return { screen: "defence", dashboard, defence, attacker: hunter };
     }
-    return { screen: "dashboard", dashboard };
+    return { screen: "dashboard", dashboard: stepSaves(dashboard, input.actions, world) };
   }
 
   if (state.screen === "defence") {

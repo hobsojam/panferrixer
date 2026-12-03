@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAppState, restartAfter, updateApp, type AppInput, type AppState } from "../src/app";
+import { createAppState, isLive, restartAfter, updateApp, type AppInput, type AppState } from "../src/app";
 import { config } from "../src/config";
 import { createDashboardState, stepDashboard, worldFor, type DashboardState, type World } from "../src/dashboard";
 import { createInitialState } from "../src/flight";
@@ -26,7 +26,7 @@ function run(s: AppState, seconds: number, input: AppInput = idle): AppState {
 }
 
 function energyOf(s: AppState): number {
-  if (s.screen === "destroyed" || s.screen === "won") throw new Error("expected a live screen");
+  if (!isLive(s)) throw new Error("expected a live screen");
   return s.dashboard.energyCells;
 }
 

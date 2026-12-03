@@ -45,6 +45,12 @@ export function renderDashboard(ctx: CanvasRenderingContext2D, state: DashboardS
   else if (rest) drawText(ctx, "RECHARGING", cfg.canvas.width / 2, 316, 15, cfg.colors.shield, 1, "monospace");
 
   drawSignal(ctx, state, cfg);
+  // A save's outcome (#136), above the hint for a moment: refusals in the alert colour.
+  const notice = state.saveNotice;
+  if (notice && state.time - notice.at < SAVE_NOTICE_SECONDS) {
+    const refused = notice.text.startsWith("SAVE REFUSED") || notice.text.startsWith("SAVE FAILED");
+    drawText(ctx, notice.text, w / 2, h - 52, 14, refused ? c.alert : c.text, 1, "monospace");
+  }
   drawText(ctx, hintFor(state, soundOn), w / 2, h - 28, 14, c.text, 0.8, "monospace");
 
   ctx.strokeStyle = c.frame;
@@ -52,12 +58,15 @@ export function renderDashboard(ctx: CanvasRenderingContext2D, state: DashboardS
   ctx.strokeRect(2, 2, w - 4, h - 4);
 }
 
+/** How long a save's outcome shows on the dashboard. */
+const SAVE_NOTICE_SECONDS = 2.5;
+
 function hintFor(state: DashboardState, soundOn: boolean): string {
   if (state.mode === "targeting") {
     return state.purpose === "gridDisable" ? "ARROWS MOVE CROSS     SPACE CUT POWER     ESC CANCEL" : "ARROWS MOVE CROSS     SPACE FIRE     ESC CANCEL";
   }
   if (state.mode === "moving") return "ARROWS MOVE POINT     SPACE WALK HERE     ESC CANCEL";
-  return `ARROWS SELECT     SPACE ACTIVATE     M SOUND ${soundOn ? "ON" : "OFF"}`;
+  return `ARROWS SELECT     SPACE ACTIVATE     S SAVE     M SOUND ${soundOn ? "ON" : "OFF"}`;
 }
 
 const PANEL_TOP = 70;
