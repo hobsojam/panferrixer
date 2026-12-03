@@ -1,14 +1,26 @@
 import { restartAfter } from "./app";
 import type { Config } from "./config";
 import { drawExplosion, EXPLOSION_LIFETIME } from "./explosion";
+import { drawMenu } from "./menu-render";
 import { createRng } from "./rng";
+import type { MenuOption } from "./save";
 
 /**
  * Death by shields (design-notes 3, item 17): the robot blows apart, then "ROBOT DESTROYED"
  * fades in with the cause under it. Once the wreck has shown for death.restartAfterSeconds, a
  * prompt offers a new game. Pure drawing: reads its arguments, changes nothing.
  */
-export function renderDestroyed(ctx: CanvasRenderingContext2D, elapsed: number, seed: number, cfg: Config): void {
+/** Then the chooser (#136): load a save, or start a new game. */
+const NEW_GAME_ONLY: readonly MenuOption[] = [{ kind: "new" }];
+
+export function renderDestroyed(
+  ctx: CanvasRenderingContext2D,
+  elapsed: number,
+  seed: number,
+  cfg: Config,
+  options: readonly MenuOption[] = NEW_GAME_ONLY,
+  choice?: number
+): void {
   const { width: w, height: h } = cfg.canvas;
   const c = cfg.colors;
   ctx.fillStyle = c.background;
@@ -21,9 +33,7 @@ export function renderDestroyed(ctx: CanvasRenderingContext2D, elapsed: number, 
   const textIn = clamp((elapsed - EXPLOSION_LIFETIME * 0.6) / 0.6, 0, 1);
   drawText(ctx, "ROBOT DESTROYED", w / 2, h * 0.42, 48, c.alert, textIn);
   drawText(ctx, "SHIELDS DOWN, HULL BREACHED", w / 2, h * 0.42 + 46, 18, c.text, textIn);
-  if (elapsed >= cfg.death.restartAfterSeconds) {
-    drawText(ctx, "PRESS SPACE TO START AGAIN", w / 2, h - 36, 18, c.text, 1);
-  }
+  if (elapsed >= cfg.death.restartAfterSeconds) drawChoice(ctx, options, choice, cfg);
 
   ctx.strokeStyle = c.frame;
   ctx.lineWidth = 4;
@@ -36,7 +46,14 @@ export function renderDestroyed(ctx: CanvasRenderingContext2D, elapsed: number, 
  * way a screen switches off. Only then does the cause appear, quietly, and after it the prompt.
  * Pure drawing: reads its arguments, changes nothing.
  */
-export function renderPowerDown(ctx: CanvasRenderingContext2D, elapsed: number, seed: number, cfg: Config): void {
+export function renderPowerDown(
+  ctx: CanvasRenderingContext2D,
+  elapsed: number,
+  seed: number,
+  cfg: Config,
+  options: readonly MenuOption[] = NEW_GAME_ONLY,
+  choice?: number
+): void {
   const { width: w, height: h } = cfg.canvas;
   const c = cfg.colors;
   const total = cfg.death.powerDownSeconds;
@@ -65,9 +82,14 @@ export function renderPowerDown(ctx: CanvasRenderingContext2D, elapsed: number, 
   const textIn = clamp((elapsed - total - 0.3) / 0.8, 0, 1);
   drawText(ctx, "POWER EXHAUSTED", w / 2, h * 0.44, 32, c.panelDim, textIn);
   drawText(ctx, "ALL SYSTEMS OFFLINE", w / 2, h * 0.44 + 36, 16, c.panelDim, textIn);
-  if (elapsed >= restartAfter("energy", cfg)) {
-    drawText(ctx, "PRESS SPACE TO START AGAIN", w / 2, h - 36, 18, c.text, 1);
-  }
+  if (elapsed >= restartAfter("energy", cfg)) drawChoice(ctx, options, choice, cfg);
+}
+
+/** With no saves, the prompt as before; with saves, the chooser under the message. */
+function drawChoice(ctx: CanvasRenderingContext2D, options: readonly MenuOption[], choice: number | undefined, cfg: Config): void {
+  const { width: w, height: h } = cfg.canvas;
+  if (options.length === 1) drawText(ctx, "PRESS SPACE TO START AGAIN", w / 2, h - 36, 18, cfg.colors.text, 1);
+  else drawMenu(ctx, options, choice, cfg, h * 0.62);
 }
 
 function drawText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string, alpha: number): void {

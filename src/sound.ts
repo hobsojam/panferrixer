@@ -46,6 +46,9 @@ export function eventsBetween(prev: AppState, next: AppState, cfg: Config): Soun
   if (prev.screen === "defence" && next.screen === "defence") return defenceEvents(prev.defence, next.defence);
   if (prev.screen !== "destroyed" && next.screen === "destroyed") return [next.cause === "energy" ? "powerDown" : "destroyed"];
   if (prev.screen !== "won" && next.screen === "won") return ["won"];
+  // The chooser on the title and death screens (#136).
+  if ((prev.screen === "title" || prev.screen === "destroyed") && prev.screen === next.screen && prev.choice !== next.choice && next.choice !== undefined) return ["select"];
+  if ((prev.screen === "title" || prev.screen === "destroyed") && next.screen === "dashboard") return ["confirm"];
   return [];
 }
 
@@ -66,6 +69,8 @@ function dashboardEvents(prev: DashboardState, next: DashboardState, cfg: Config
     else events.push(next.scan.close ? "scanNear" : "scanFar");
   }
   if (next.found.length > prev.found.length || next.parts.length > prev.parts.length) events.push("pickup");
+  // A save taken (#136) is confirmed; one refused is the warning tone.
+  if (next.saveNotice !== prev.saveNotice && next.saveNotice) events.push(next.saveNotice.text.startsWith("SAVE REFUSED") ? "warning" : "confirm");
   // A soft blip as a new decoder line starts to type out (#126).
   if (next.decoder.showing !== null && next.decoder.showing !== prev.decoder.showing) events.push("signal");
 

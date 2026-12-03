@@ -1,4 +1,4 @@
-import type { AppState } from "../src/app";
+import { isLive, type AppState } from "../src/app";
 import type { DashboardState } from "../src/dashboard";
 import type { LocalMap, Tier } from "../src/local-map";
 
@@ -18,7 +18,7 @@ export function mapOf(rows: string[]): LocalMap {
 
 /** The dashboard behind any screen but death and the ending, which have none: a test that reaches either fails here. */
 export function dashboardOf(s: AppState): DashboardState {
-  if (s.screen === "destroyed" || s.screen === "won") throw new Error(`expected a screen with a dashboard, got ${s.screen}`);
+  if (!isLive(s)) throw new Error(`expected a screen with a dashboard, got ${s.screen}`);
   return s.dashboard;
 }
 

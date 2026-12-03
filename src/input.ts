@@ -8,6 +8,7 @@ const ACTION_KEYS: Record<string, Action> = {
   Enter: "activate",
   Space: "activate",
   Escape: "cancel",
+  KeyS: "save",
 };
 
 /**
