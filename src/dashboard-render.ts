@@ -146,9 +146,10 @@ function drawTracePanel(ctx: CanvasRenderingContext2D, state: DashboardState, cf
 
   // The robot's sense of danger (state-trace.ts): calm when safe, taller and faster the nearer
   // the threat, a shudder at an alarming event, and a skipping beat when energy or armour is low.
-  const { dread, jolt, failing } = moodOf(state, worldFor(cfg), cfg);
-  const agitation = 0.45 + 1.15 * dread;
-  const speed = 0.5 + 4 * dread;
+  const { dread, jolt, failing, walking } = moodOf(state, worldFor(cfg), cfg);
+  const effort = walking ? cfg.dashboard.trace.walkingLift * (1 - dread) : 0;
+  const agitation = 0.45 + 1.15 * dread + 0.15 * effort; // walking: mostly quicker, barely taller, so it is never taken for danger
+  const speed = 0.5 + 4 * dread + 1.5 * effort;
   const points = cfg.dashboard.tracePoints;
   const midY = PANEL_TOP + height * 0.6;
   const amplitude = height * 0.22;

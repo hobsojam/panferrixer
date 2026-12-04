@@ -242,6 +242,7 @@ export const config = {
       breatherDread: 0.35, // dread during the breather after an attack; an alerted enemy adds more the nearer it is
       joltSeconds: 1.6, // how long the start at an alarming event takes to fade
       joltReach: 2, // an enemy noticing the robot jolts it within this many scan radii
+      walkingLift: 1, // how much livelier walking is than standing still (0 for none); fades out under threat
     },
     formName: "PROTOTYPE", // placeholder for the robot form shown in the name bar
     startNode: START_NODE, // index into the network map where the robot begins

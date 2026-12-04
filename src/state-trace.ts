@@ -1,6 +1,6 @@
 import type { Config } from "./config";
 import { standing } from "./armour";
-import { isHidden, isLow, positionOf, type DashboardState, type World } from "./dashboard";
+import { isHidden, isLow, isPaused, positionOf, type DashboardState, type World } from "./dashboard";
 
 /**
  * The state-of-mind trace: the robot's sense of danger (design-notes 4.6). Pure: what the trace
@@ -12,11 +12,14 @@ import { isHidden, isLow, positionOf, type DashboardState, type World } from "./
  * - **Jolt** (0 to 1): a sharp start when something alarming happens (an enemy nearby notices the
  *   robot, a comms centre reports it, a boss comes out), fading over a second or two.
  * - **Failing**: energy or armour low. Drawn as a skipping beat, so it is not mistaken for danger.
+ * - **Walking**: the robot is on the move (cosmetic). A little livelier than standing still, an
+ *   effect that fades out as dread rises, so danger always reads above effort.
  */
 export interface Mood {
   dread: number;
   jolt: number;
   failing: boolean;
+  walking: boolean;
 }
 
 export function moodOf(s: DashboardState, world: World, cfg: Config): Mood {
@@ -25,6 +28,7 @@ export function moodOf(s: DashboardState, world: World, cfg: Config): Mood {
     dread: dreadOf(s, world, t.breatherDread),
     jolt: joltOf(s, world, t),
     failing: isLow(s.energyCells, cfg) || isLow(standing(s.plates), cfg),
+    walking: s.route.length > 0 && !isPaused(s),
   };
 }
 

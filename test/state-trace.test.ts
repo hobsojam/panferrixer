@@ -79,6 +79,15 @@ describe("jolt", () => {
   });
 });
 
+describe("walking", () => {
+  it("is on the move, not standing or with time stopped in a chooser", () => {
+    const route = [{ x: 1, y: 1 }];
+    expect(moodOf(fresh(), world, config).walking).toBe(false);
+    expect(moodOf(fresh({ route }), world, config).walking).toBe(true);
+    expect(moodOf(fresh({ route, mode: "moving" }), world, config).walking).toBe(false);
+  });
+});
+
 describe("failing", () => {
   it("shows low energy or low armour, apart from danger", () => {
     expect(moodOf(fresh(), world, config).failing).toBe(false);
