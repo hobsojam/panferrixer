@@ -141,6 +141,19 @@ export class SoundPlayer {
     PLAY[event](ctx, ctx.currentTime);
   }
 
+  /**
+   * One heartbeat (state-trace.ts): a low lub-dub, at the level given; nothing at 0. Not a
+   * SoundEvent, since its timing comes from the heart, not from a change in the game state.
+   */
+  heartbeat(gain: number, hard: boolean): void {
+    if (this.muted || gain <= 0) return;
+    const ctx = this.audio();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(ctx, t, hard ? 70 : 58, 0.13, "sine", gain, 38);
+    tone(ctx, t + (hard ? 0.1 : 0.15), hard ? 64 : 52, 0.11, "sine", gain * 0.6, 36);
+  }
+
   private audio(): AudioContext | null {
     if (!this.context) {
       try {

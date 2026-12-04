@@ -236,13 +236,23 @@ export const config = {
     // deflected. Missiles come only from ruins; an empty rack has no floor (author).
     missileRack: 8, // full and starting: enough for a town's worthwhile targets, not to flatten it
     lowThreshold: 2, // at or below this many cells or plates, the last one flashes and the trace skips
-    tracePoints: 120,
+    tracePoints: 240, // fine enough for the heartbeat's spikes
     // The state-of-mind trace shows the robot's sense of danger (state-trace.ts). Placeholders.
     trace: {
       breatherDread: 0.35, // dread during the breather after an attack; an alerted enemy adds more the nearer it is
       joltSeconds: 1.6, // how long the start at an alarming event takes to fade
       joltReach: 2, // an enemy noticing the robot jolts it within this many scan radii
       walkingLift: 1, // how much livelier walking is than standing still (0 for none); fades out under threat
+      // The heartbeat: spikes on the trace and a thump, from one sequence of beats.
+      restBpm: 60,
+      maxBpm: 140, // at the most dread
+      joltBpm: 40, // added at a jolt, fading with it
+      skipEvery: 3, // while failing, every third beat is missed
+      sweepSeconds: 3, // how long a beat's spike takes to cross the trace
+      attackDread: 0.85, // the least dread during an incoming attack, when the trace is not on screen
+      heartGain: 0.22, // the loudest thump
+      failingGain: 0.07, // the thump when failing but safe
+      actionMix: 0.6, // the heartbeat's level during flights and attacks
     },
     formName: "PROTOTYPE", // placeholder for the robot form shown in the name bar
     startNode: START_NODE, // index into the network map where the robot begins
