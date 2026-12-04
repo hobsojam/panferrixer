@@ -1,5 +1,6 @@
 import { latestEvent } from "./events";
 import { cracksOn, plateToMend, standing } from "./armour";
+import { moodOf } from "./state-trace";
 import { ART, hasArt, strokeArt } from "./building-art";
 import { LABELS, lookOf } from "./hardened";
 import type { Config } from "./config";
@@ -143,10 +144,11 @@ function drawTracePanel(ctx: CanvasRenderingContext2D, state: DashboardState, cf
   drawPanelFrame(ctx, x, PANEL_TOP, width, height, c.panelDim);
   drawText(ctx, "STATE", x + 10, PANEL_TOP + 14, 12, c.text, 0.7, "monospace", "left");
 
-  const low = isLow(state.energyCells, cfg) || isLow(standing(state.plates), cfg);
-  // Resting calms the trace (#82); low power or armour agitates it.
-  const calm = !low && isResting(state, worldFor(cfg));
-  const agitation = low ? 1.8 : calm ? 0.5 : 1;
+  // The robot's sense of danger (state-trace.ts): calm when safe, taller and faster the nearer
+  // the threat, a shudder at an alarming event, and a skipping beat when energy or armour is low.
+  const { dread, jolt, failing } = moodOf(state, worldFor(cfg), cfg);
+  const agitation = 0.45 + 1.15 * dread;
+  const speed = 0.5 + 4 * dread;
   const points = cfg.dashboard.tracePoints;
   const midY = PANEL_TOP + height * 0.6;
   const amplitude = height * 0.22;
@@ -163,8 +165,12 @@ function drawTracePanel(ctx: CanvasRenderingContext2D, state: DashboardState, cf
     ctx.beginPath();
     for (let i = 0; i < points; i++) {
       const px = x + 8 + (i / (points - 1)) * (width - 16);
-      const wobble = Math.sin(i * 0.23 + t * 2.3) * 0.6 + Math.sin(i * 0.91 - t * (low ? 6 : calm ? 0.5 : 1.1)) * 0.4;
-      const py = midY - wobble * agitation * amplitude;
+      const u = i / (points - 1);
+      const wobble = (Math.sin(i * 0.23 + t * 2.3) * 0.6 + Math.sin(i * 0.91 - t * speed) * 0.4) * agitation;
+      const shudder = jolt * Math.sin(i * 2.9 + t * 23) * 0.9 * Math.min(1, 4 * u * (1 - u) + 0.3);
+      // Failing: stretches of the line drop flat and drift along it, like a beat that skips.
+      const skip = failing && (((u * 2.5 - t * 0.7) % 1) + 1) % 1 < 0.3 ? 0.08 : 1;
+      const py = midY - (wobble + shudder) * skip * amplitude;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }

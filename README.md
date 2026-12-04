@@ -20,7 +20,9 @@ out. Destroying the **assessor** wins the game.
 The game includes:
 
 - **The dashboard:** the robot's state-of-mind trace, energy and armour displays, action
-  panels, a map, and synthesised sound effects.
+  panels, a map, and synthesised sound effects. The trace shows the robot's sense of danger:
+  calm when safe (so a save or a rest will work), wilder the nearer an alerted enemy, a shudder
+  when something notices it, and a skipping beat when energy or armour runs low.
 - **One generated world:** ten towns, each the centre of a network with its power station,
   domes and other buildings, joined by valleys and cut up by impassable high ground. Most
   towns sit inside a mountain arc with one or two gaps, the only ways in for the robot and
@@ -201,6 +203,7 @@ with the next, so the rules stay pure and deterministic.
 | `src/events.ts` | The log of game events |
 | `src/signals.ts` | The signal decoder: which events are heard, and how they read |
 | `src/hardened.ts` | The names and looks of hardened enemies |
+| `src/state-trace.ts` | What the state-of-mind trace shows: danger, alarm, and failing systems |
 | `src/flight.ts` | Fixed-timestep missile simulation |
 | `src/terrain.ts` | Seeded flight terrain and flyability validation |
 | `src/render.ts` | Missile-flight rendering |

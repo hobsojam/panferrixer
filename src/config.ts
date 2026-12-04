@@ -235,8 +235,14 @@ export const config = {
     // The missile rack (#86, design-notes 4.4). Placeholders. Every launch uses one, hit, miss or
     // deflected. Missiles come only from ruins; an empty rack has no floor (author).
     missileRack: 8, // full and starting: enough for a town's worthwhile targets, not to flatten it
-    lowThreshold: 2, // at or below this many cells or plates, the last one flashes and the trace agitates
+    lowThreshold: 2, // at or below this many cells or plates, the last one flashes and the trace skips
     tracePoints: 120,
+    // The state-of-mind trace shows the robot's sense of danger (state-trace.ts). Placeholders.
+    trace: {
+      breatherDread: 0.35, // dread during the breather after an attack; an alerted enemy adds more the nearer it is
+      joltSeconds: 1.6, // how long the start at an alarming event takes to fade
+      joltReach: 2, // an enemy noticing the robot jolts it within this many scan radii
+    },
     formName: "PROTOTYPE", // placeholder for the robot form shown in the name bar
     startNode: START_NODE, // index into the network map where the robot begins
     targetRange: 2, // in map cells, Chebyshev distance from the cross: a target is only selected this close
