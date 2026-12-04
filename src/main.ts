@@ -14,6 +14,7 @@ import { InputController } from "./input";
 import { createInputGate, gateInput } from "./input-gate";
 import { render } from "./render";
 import { SoundPlayer, eventsBetween } from "./sound";
+import { NEW_HEART, beatGain, moodOf, stepHeart, type Heart } from "./state-trace";
 
 const canvas = document.getElementById("flight-canvas") as HTMLCanvasElement;
 canvas.width = config.canvas.width;
@@ -70,6 +71,23 @@ let lastTime = performance.now();
 // Presses wait here until a fixed step consumes them, so none are lost between frames.
 let pending: Action[] = [];
 let gate = createInputGate(state.screen);
+// The heartbeat behind the state trace: cosmetic, kept beside the game state, never saved.
+let heart: Heart = NEW_HEART;
+
+/** Steps the heartbeat with the dashboard clock and plays its beats. It runs on through flights and attacks. */
+function beatHeart(s: AppState): void {
+  if (!isLive(s)) {
+    heart = NEW_HEART;
+    return;
+  }
+  const cfg = fitted(s);
+  const mood = moodOf(s.dashboard, worldFor(cfg), cfg);
+  // An incoming attack is as frightening as anything, though the trace is not on screen.
+  const felt = s.screen === "defence" ? { ...mood, dread: Math.max(mood.dread, cfg.dashboard.trace.attackDread) } : mood;
+  const stepped = stepHeart(heart, felt, s.dashboard.time, cfg);
+  heart = stepped.heart;
+  for (const beat of stepped.beats) sound.heartbeat(beatGain(beat, felt, s.screen !== "dashboard", cfg), beat.hard);
+}
 
 function frame(now: number): void {
   accumulator += (now - lastTime) / 1000;
@@ -94,6 +112,7 @@ function frame(now: number): void {
       state = writeSave(state, state.dashboard.lastSave.kind);
     }
     for (const event of eventsBetween(before, state, config)) sound.play(event);
+    beatHeart(state);
     pending = [];
     accumulator -= fixedDt;
   }
@@ -124,7 +143,7 @@ function fitted(s: AppState): typeof config {
 function renderLive(s: LiveState): void {
   const cfg = fitted(s);
   if (s.screen === "dashboard") {
-    renderDashboard(ctx!, s.dashboard, cfg, !sound.isMuted());
+    renderDashboard(ctx!, s.dashboard, cfg, !sound.isMuted(), heart.recent);
   } else if (s.screen === "defence") {
     renderDefence(ctx!, s.defence, shieldsDuringAttack(s.dashboard, s.defence, cfg), cfg, input.isPointerLocked(), attackerName(s.attacker));
   } else {

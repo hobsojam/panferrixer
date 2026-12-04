@@ -1,5 +1,6 @@
 import { latestEvent } from "./events";
 import { cracksOn, plateToMend, standing } from "./armour";
+import { moodOf, type Beat } from "./state-trace";
 import { ART, hasArt, strokeArt } from "./building-art";
 import { LABELS, lookOf } from "./hardened";
 import type { Config } from "./config";
@@ -24,7 +25,7 @@ const PART_MESSAGE_SECONDS = 4;
 const REPORT_WARNING_SECONDS = 4;
 
 /** Pure drawing: reads state and config, never mutates either. */
-export function renderDashboard(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config, soundOn: boolean = true): void {
+export function renderDashboard(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config, soundOn: boolean = true, beats: readonly Beat[] = []): void {
   const { width: w, height: h } = cfg.canvas;
   const c = cfg.colors;
   const world = worldFor(cfg);
@@ -33,7 +34,7 @@ export function renderDashboard(ctx: CanvasRenderingContext2D, state: DashboardS
   ctx.fillRect(0, 0, w, h);
 
   drawNameBar(ctx, state, cfg);
-  drawTracePanel(ctx, state, cfg);
+  drawTracePanel(ctx, state, cfg, beats);
   drawVerbGrid(ctx, state, cfg);
   drawSidePanel(ctx, state, world, cfg);
   drawGauge(ctx, "ENERGY", energyUnits(state.energyCells, energyMax(state, world), cfg), 330, cfg, "cell", state.time);
@@ -134,7 +135,7 @@ function drawPartMessage(ctx: CanvasRenderingContext2D, state: DashboardState, c
   drawText(ctx, text, cfg.canvas.width / 2, 316, 15, cfg.colors.text, 1, "monospace");
 }
 
-function drawTracePanel(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config): void {
+function drawTracePanel(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config, beats: readonly Beat[]): void {
   const c = cfg.colors;
   const x = 20;
   const width = 240;
@@ -143,14 +144,20 @@ function drawTracePanel(ctx: CanvasRenderingContext2D, state: DashboardState, cf
   drawPanelFrame(ctx, x, PANEL_TOP, width, height, c.panelDim);
   drawText(ctx, "STATE", x + 10, PANEL_TOP + 14, 12, c.text, 0.7, "monospace", "left");
 
-  const low = isLow(state.energyCells, cfg) || isLow(standing(state.plates), cfg);
-  // Resting calms the trace (#82); low power or armour agitates it.
-  const calm = !low && isResting(state, worldFor(cfg));
-  const agitation = low ? 1.8 : calm ? 0.5 : 1;
+  // The robot's sense of danger (state-trace.ts): calm when safe, taller and faster the nearer
+  // the threat, a shudder at an alarming event, and a skipping beat when energy or armour is low.
+  const { dread, jolt, failing, walking } = moodOf(state, worldFor(cfg), cfg);
+  const effort = walking ? cfg.dashboard.trace.walkingLift * (1 - dread) : 0;
+  const agitation = 0.45 + 1.15 * dread + 0.15 * effort; // walking: mostly quicker, barely taller, so it is never taken for danger
+  const speed = 0.5 + 4 * dread + 1.5 * effort;
   const points = cfg.dashboard.tracePoints;
   const midY = PANEL_TOP + height * 0.6;
   const amplitude = height * 0.22;
   const t = state.time;
+  const left = x + 8;
+  const span = width - 16;
+  // Each heartbeat enters at the right edge and sweeps left, as on a monitor (state-trace.ts).
+  const spikes = beats.map((b) => ({ cx: left + span * (1 - (t - b.at) / cfg.dashboard.trace.sweepSeconds), h: b.hard ? 2.2 : 0.9 + 0.9 * b.strength }));
 
   ctx.save();
   ctx.beginPath();
@@ -162,9 +169,15 @@ function drawTracePanel(ctx: CanvasRenderingContext2D, state: DashboardState, cf
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     for (let i = 0; i < points; i++) {
-      const px = x + 8 + (i / (points - 1)) * (width - 16);
-      const wobble = Math.sin(i * 0.23 + t * 2.3) * 0.6 + Math.sin(i * 0.91 - t * (low ? 6 : calm ? 0.5 : 1.1)) * 0.4;
-      const py = midY - wobble * agitation * amplitude;
+      const u = i / (points - 1);
+      const px = left + u * span;
+      const n = u * 119; // the wave is counted in fixed steps, whatever the number of points
+      const wobble = (Math.sin(n * 0.23 + t * 2.3) * 0.6 + Math.sin(n * 0.91 - t * speed) * 0.4) * agitation * 0.45; // under the beats, so they stand clear of it
+      const shudder = jolt * Math.sin(n * 2.9 + t * 23) * 0.9 * Math.min(1, 4 * u * (1 - u) + 0.3);
+      // Failing: stretches of the line drop flat and drift along it, like a beat that skips.
+      const skip = failing && (((u * 2.5 - t * 0.7) % 1) + 1) % 1 < 0.3 ? 0.08 : 1;
+      const beat = spikes.reduce((sum, s) => sum + s.h * qrs(px - s.cx), 0);
+      const py = midY - ((wobble + shudder) * skip + beat) * amplitude;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
@@ -172,6 +185,15 @@ function drawTracePanel(ctx: CanvasRenderingContext2D, state: DashboardState, cf
   });
 
   ctx.restore();
+}
+
+/** A heartbeat's spike on the trace, by distance in pixels from its centre: a dip, a tall peak, a deep fall, back. */
+function qrs(d: number): number {
+  if (d < -8 || d > 9) return 0;
+  if (d < -4) return -0.15 * ((d + 8) / 4);
+  if (d < 0) return -0.15 + 1.15 * ((d + 4) / 4);
+  if (d < 4) return 1 - 1.4 * (d / 4);
+  return -0.4 * (1 - (d - 4) / 5);
 }
 
 function drawVerbGrid(ctx: CanvasRenderingContext2D, state: DashboardState, cfg: Config): void {
